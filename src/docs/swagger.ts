@@ -1,5 +1,6 @@
 import type { OpenAPIV3 } from "openapi-types";
 import { authPaths, authSchemas } from "./auth.docs.ts";
+import { companyPaths, companySchemas } from "./company.docs.ts";
 import { pingDocs } from "./ping.docs.ts";
 import { rolePaths, roleSchemas } from "./role.docs.ts";
 
@@ -14,6 +15,7 @@ export const swaggerSpec: OpenAPIV3.Document = {
     ...pingDocs,
     ...authPaths,
     ...rolePaths,
+    ...companyPaths,
   },
   components: {
     securitySchemes: {
@@ -39,6 +41,7 @@ export const swaggerSpec: OpenAPIV3.Document = {
       },
       ...authSchemas,
       ...roleSchemas,
+      ...companySchemas,
     },
   },
 };
