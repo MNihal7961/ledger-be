@@ -626,7 +626,12 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
       parameters: [
         branchHeader,
         query("page", { type: "integer", minimum: 1, default: 1 }),
-        query("limit", { type: "integer", minimum: 1, maximum: 100, default: 20 }),
+        query("limit", {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 20,
+        }),
         query(
           "type",
           { type: "string", example: "SI,RV" },
@@ -658,7 +663,11 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
           enum: ["date", "number", "total", "createdAt"],
           default: "date",
         }),
-        query("order", { type: "string", enum: ["asc", "desc"], default: "desc" }),
+        query("order", {
+          type: "string",
+          enum: ["asc", "desc"],
+          default: "desc",
+        }),
       ],
       responses: {
         200: {

@@ -18,9 +18,7 @@ import {
 
 export const listVouchers = async (req: Request, res: Response) => {
   const query = listVouchersQuerySchema.parse(req.query);
-  res.json(
-    await voucherListService.listVouchers(getBranchContext(req), query),
-  );
+  res.json(await voucherListService.listVouchers(getBranchContext(req), query));
 };
 
 export const previewNumber = async (req: Request, res: Response) => {

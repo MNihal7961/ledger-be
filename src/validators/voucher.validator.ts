@@ -87,7 +87,9 @@ const paymentVoucher = <T extends "RV" | "PV">(type: T) =>
         .array(allocationSchema)
         .max(100)
         .refine(
-          (list) => new Set(list.map((a) => a.invoiceId.toLowerCase())).size === list.length,
+          (list) =>
+            new Set(list.map((a) => a.invoiceId.toLowerCase())).size ===
+            list.length,
           "List each invoice once",
         )
         .default([]),
@@ -175,10 +177,10 @@ export const listVouchersQuerySchema = paginationSchema
     sortBy: z.enum(["date", "number", "total", "createdAt"]).default("date"),
     order: z.enum(["asc", "desc"]).default("desc"),
   })
-  .refine(
-    (q) => !q.dateFrom || !q.dateTo || q.dateFrom <= q.dateTo,
-    { path: ["dateTo"], message: "To date must be on or after the from date" },
-  )
+  .refine((q) => !q.dateFrom || !q.dateTo || q.dateFrom <= q.dateTo, {
+    path: ["dateTo"],
+    message: "To date must be on or after the from date",
+  })
   .refine(
     (q) =>
       q.amountMin === undefined ||

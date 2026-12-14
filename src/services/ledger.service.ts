@@ -59,7 +59,10 @@ export const reverseLedgerRows = async (
   session: ClientSession,
 ) => {
   requireTransaction(session);
-  const rows = await LedgerEntryModel.find({ voucherId, isReversal: { $ne: true } })
+  const rows = await LedgerEntryModel.find({
+    voucherId,
+    isReversal: { $ne: true },
+  })
     .select(
       "companyId branchId financialYearId voucherNumber voucherType date accountId partyId debit credit",
     )

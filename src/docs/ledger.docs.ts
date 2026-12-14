@@ -7,7 +7,12 @@ const security = [{ bearerAuth: [] }];
 const parameters = (
   idName: "accountId" | "partyId",
 ): OpenAPIV3.ParameterObject[] => [
-  { name: "X-Branch-Id", in: "header", required: true, schema: { type: "string" } },
+  {
+    name: "X-Branch-Id",
+    in: "header",
+    required: true,
+    schema: { type: "string" },
+  },
   { name: idName, in: "path", required: true, schema: { type: "string" } },
   {
     name: "from",
@@ -22,7 +27,11 @@ const parameters = (
     description: "Last date (YYYY-MM-DD). Default: no end.",
     schema: { type: "string", format: "date" },
   },
-  { name: "page", in: "query", schema: { type: "integer", minimum: 1, default: 1 } },
+  {
+    name: "page",
+    in: "query",
+    schema: { type: "integer", minimum: 1, default: 1 },
+  },
   {
     name: "limit",
     in: "query",

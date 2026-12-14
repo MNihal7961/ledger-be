@@ -101,8 +101,7 @@ export const INVOICE_FOR = { RV: "SI", PV: "PI" } as const;
 export const invalid = (fields: FieldErrors) =>
   new ApiError(400, "VALIDATION_ERROR", "Request validation failed", fields);
 
-export const key = (id: Types.ObjectId | string) =>
-  id.toString().toLowerCase();
+export const key = (id: Types.ObjectId | string) => id.toString().toLowerCase();
 
 const throwIfAny = (errors: FieldErrors) => {
   if (Object.keys(errors).length > 0) throw invalid(errors);

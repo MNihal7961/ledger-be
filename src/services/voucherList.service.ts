@@ -110,7 +110,10 @@ export const listVouchers = async (
   ]);
   const id = (value: Types.ObjectId) => value.toString();
   const partyById = new Map(
-    parties.map((p) => [id(p._id), { id: id(p._id), code: p.code, name: p.name }]),
+    parties.map((p) => [
+      id(p._id),
+      { id: id(p._id), code: p.code, name: p.name },
+    ]),
   );
   const userById = new Map(
     users.map((u) => [id(u._id), { id: id(u._id), name: u.name }]),

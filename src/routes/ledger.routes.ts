@@ -6,7 +6,11 @@ import { requirePermission } from "../middlewares/permission.middleware.ts";
 
 const router = Router();
 
-router.use(authenticate, requireBranchContext, requirePermission("report.view"));
+router.use(
+  authenticate,
+  requireBranchContext,
+  requirePermission("report.view"),
+);
 
 router.get("/accounts/:accountId", ledgerController.getAccountLedger);
 router.get("/parties/:partyId", ledgerController.getPartyLedger);

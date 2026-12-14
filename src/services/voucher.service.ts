@@ -458,9 +458,7 @@ const describeVoucher = async (voucher: VoucherView, rows: LedgerRowView[]) => {
         isReversal: row.isReversal,
       })),
       totalDebit: formatAmount(rows.reduce((sum, row) => sum + row.debit, 0)),
-      totalCredit: formatAmount(
-        rows.reduce((sum, row) => sum + row.credit, 0),
-      ),
+      totalCredit: formatAmount(rows.reduce((sum, row) => sum + row.credit, 0)),
     },
     cancellation:
       voucher.status === "cancelled"
@@ -689,7 +687,9 @@ const updateDraft = async (
     },
   );
   if (result.matchedCount === 0) {
-    const current = await VoucherModel.findById(draftId).select("status").lean();
+    const current = await VoucherModel.findById(draftId)
+      .select("status")
+      .lean();
     throw current?.status === "draft"
       ? versionConflict()
       : notDraft("This voucher is no longer a draft");
@@ -706,7 +706,10 @@ const updatePosted = async (
 
   const built = await buildVoucher(ctx, input);
   const year = await findFinancialYearForDate(ctx.companyId, built.date);
-  if (!voucher.financialYearId || key(year.id) !== key(voucher.financialYearId)) {
+  if (
+    !voucher.financialYearId ||
+    key(year.id) !== key(voucher.financialYearId)
+  ) {
     const message =
       "A posted voucher can't move to another financial year: its number belongs to its year. Cancel it and create a new one.";
     throw new ApiError(409, "FINANCIAL_YEAR_CHANGE", message, {
@@ -894,7 +897,8 @@ export const cancelVoucher = async (
 
 export const deleteVoucher = async (ctx: BranchContext, voucherId: string) => {
   const voucher = await loadVoucher(ctx, voucherId);
-  const message = "Only drafts can be deleted. Cancel a posted voucher instead.";
+  const message =
+    "Only drafts can be deleted. Cancel a posted voucher instead.";
   if (voucher.status !== "draft") throw notDraft(message);
   const result = await VoucherModel.deleteOne({
     _id: voucher._id,
@@ -927,7 +931,12 @@ export const bulkPostVouchers = async (
   for (const voucherId of voucherIds) {
     try {
       const voucher = await postVoucher(ctx, userId, voucherId);
-      results.push({ voucherId, ok: true, number: voucher.number, error: null });
+      results.push({
+        voucherId,
+        ok: true,
+        number: voucher.number,
+        error: null,
+      });
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
       results.push({
