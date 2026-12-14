@@ -12,6 +12,7 @@ import pingRoutes from "./ping.routes.ts";
 import roleRoutes from "./role.routes.ts";
 import taxRoutes from "./tax.routes.ts";
 import userRoutes from "./user.routes.ts";
+import voucherRoutes from "./voucher.routes.ts";
 
 const router = Router();
 
@@ -28,5 +29,6 @@ router.use("/items", itemRoutes);
 router.use("/taxes", taxRoutes);
 router.use("/financial-years", financialYearRoutes);
 router.use("/periods", periodRoutes);
+router.use("/vouchers", voucherRoutes);
 
 export default router;
