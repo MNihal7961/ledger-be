@@ -1,5 +1,6 @@
 import { Router } from "express";
 import accountRoutes from "./account.routes.ts";
+import auditRoutes from "./audit.routes.ts";
 import authRoutes from "./auth.routes.ts";
 import branchRoutes from "./branch.routes.ts";
 import companyRoutes from "./company.routes.ts";
@@ -32,5 +33,6 @@ router.use("/financial-years", financialYearRoutes);
 router.use("/periods", periodRoutes);
 router.use("/vouchers", voucherRoutes);
 router.use("/ledgers", ledgerRoutes);
+router.use("/audit-logs", auditRoutes);
 
 export default router;
