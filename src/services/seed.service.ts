@@ -8,17 +8,21 @@ import {
 import type { Types } from "mongoose";
 import { BranchModel } from "../models/branch.model.ts";
 import { CompanyModel } from "../models/company.model.ts";
+import { ItemModel } from "../models/item.model.ts";
+import { PartyModel } from "../models/party.model.ts";
 import { PermissionModel } from "../models/permission.model.ts";
 import { RoleModel } from "../models/role.model.ts";
+import { TaxModel } from "../models/tax.model.ts";
 import { UserModel } from "../models/user.model.ts";
 import { UserBranchRoleModel } from "../models/userBranchRole.model.ts";
 import { hashPassword } from "../utils/password.ts";
+import { ensureCompanyDefaults } from "./companyDefaults.service.ts";
 
-// Idempotent. New permissions are inserted and Admin is granted every permission;
-// the other default roles are only created if missing, so permission changes made by an
-// Admin are kept on re-runs.
+// Idempotent. Admin always gets every permission. Other default roles get their full
+// default list when created, and afterwards only permissions added to the catalog since the
+// last run, so changes an Admin made to them are kept.
 export const seedPermissionsAndRoles = async () => {
-  await PermissionModel.bulkWrite(
+  const result = await PermissionModel.bulkWrite(
     PERMISSION_KEYS.map((key) => {
       const [module, action] = key.split(".");
       return {
@@ -42,28 +46,32 @@ export const seedPermissionsAndRoles = async () => {
   const idByKey = new Map(
     permissions.map((permission) => [permission.key, permission._id]),
   );
+  const newKeys = new Set(
+    Object.keys(result.upsertedIds).map(
+      (index) => PERMISSION_KEYS[Number(index)],
+    ),
+  );
 
   for (const [name, role] of Object.entries(DEFAULT_ROLES) as [
     RoleName,
     (typeof DEFAULT_ROLES)[RoleName],
   ][]) {
-    const permissionIds = role.permissions
+    const isNewRole = !(await RoleModel.exists({ name }));
+    const keys =
+      name === ROLES.ADMIN || isNewRole
+        ? role.permissions
+        : role.permissions.filter((key) => newKeys.has(key));
+    const permissionIds = keys
       .map((key) => idByKey.get(key))
       .filter((id) => id !== undefined);
-    const update =
-      name === ROLES.ADMIN
-        ? {
-            $setOnInsert: { description: role.description, isSystem: true },
-            $addToSet: { permissions: { $each: permissionIds } },
-          }
-        : {
-            $setOnInsert: {
-              description: role.description,
-              isSystem: true,
-              permissions: permissionIds,
-            },
-          };
-    await RoleModel.updateOne({ name }, update, { upsert: true });
+    await RoleModel.updateOne(
+      { name },
+      {
+        $setOnInsert: { description: role.description, isSystem: true },
+        $addToSet: { permissions: { $each: permissionIds } },
+      },
+      { upsert: true },
+    );
   }
 };
 
@@ -124,6 +132,45 @@ const DEMO_BRANCHES = [
 
 type DemoBranchCode = (typeof DEMO_BRANCHES)[number]["code"];
 
+const DEMO_PARTIES = [
+  {
+    type: "customer",
+    code: "C001",
+    name: "Al Noor Trading",
+    creditLimit: 5_000_000,
+  },
+  {
+    type: "customer",
+    code: "C002",
+    name: "Gulf Retail LLC",
+    creditLimit: null,
+  },
+  {
+    type: "supplier",
+    code: "S001",
+    name: "Emirates Supplies",
+    creditLimit: null,
+  },
+  {
+    type: "supplier",
+    code: "S002",
+    name: "Desert Wholesale",
+    creditLimit: null,
+  },
+] as const;
+
+// Item A and Item B are the assignment's worked example (prices in fils).
+const DEMO_ITEMS = [
+  { code: "ITEM-A", name: "Item A", price: 12_550, taxCode: "VAT5" },
+  { code: "ITEM-B", name: "Item B", price: 9_999, taxCode: "VAT5" },
+  {
+    code: "ITEM-C",
+    name: "Item C (zero-rated)",
+    price: 5_000,
+    taxCode: "VAT0",
+  },
+] as const;
+
 // Each user's role per branch. The accountant has a different role in each branch.
 const DEMO_USERS: {
   name: string;
@@ -163,6 +210,34 @@ export const seedDemoCompany = async () => {
     ).lean();
     branchIds[branch.code] = doc._id;
   }
+
+  await ensureCompanyDefaults(company._id);
+
+  await PartyModel.bulkWrite(
+    DEMO_PARTIES.map(({ code, ...party }) => ({
+      updateOne: {
+        filter: { companyId: company._id, code },
+        update: { $setOnInsert: party },
+        upsert: true,
+      },
+    })),
+  );
+
+  const taxes = await TaxModel.find({ companyId: company._id })
+    .select("code")
+    .lean();
+  const taxIdByCode = new Map(taxes.map((tax) => [tax.code, tax._id]));
+  await ItemModel.bulkWrite(
+    DEMO_ITEMS.map(({ code, name, price, taxCode }) => ({
+      updateOne: {
+        filter: { companyId: company._id, code },
+        update: {
+          $setOnInsert: { name, price, taxId: taxIdByCode.get(taxCode) },
+        },
+        upsert: true,
+      },
+    })),
+  );
 
   return { companyId: company._id, branchIds };
 };

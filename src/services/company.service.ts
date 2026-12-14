@@ -1,8 +1,9 @@
-import type { Types } from "mongoose";
+import mongoose, { type Types } from "mongoose";
 import { type Branch, BranchModel } from "../models/branch.model.ts";
 import { type Company, CompanyModel } from "../models/company.model.ts";
 import { ApiError } from "../utils/ApiError.ts";
 import { duplicateKeyFields } from "../utils/mongo.ts";
+import { ensureCompanyDefaults } from "./companyDefaults.service.ts";
 import type {
   CreateBranchInput,
   CreateCompanyInput,
@@ -104,10 +105,17 @@ export const getCompany = async (companyId: string) => {
   return toCompanyView(company);
 };
 
+// The company and its system accounts and default taxes are created together.
 export const createCompany = async (input: CreateCompanyInput) => {
   try {
-    const company = await CompanyModel.create(input);
-    return toCompanyView(company.toObject());
+    let companyId: Types.ObjectId | undefined;
+    await mongoose.connection.transaction(async (session) => {
+      const [company] = await CompanyModel.create([input], { session });
+      if (!company) throw new Error("Company was not created");
+      await ensureCompanyDefaults(company._id, session);
+      companyId = company._id;
+    });
+    return getCompany(String(companyId));
   } catch (err) {
     throw companyConflict(err);
   }
