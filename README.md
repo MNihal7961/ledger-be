@@ -10,13 +10,14 @@ Requires Node 22.18 or newer (it runs `.ts` files directly).
 ```bash
 npm install
 cp .env.example .env   # then fill in MONG_DB_URI, JWT_ACCESS_SECRET and SEED_ADMIN_*
-npm run seed           # permissions, default roles and the first Admin user
+npm run seed           # permissions, roles, Admin, demo company/branches and test users
 npm run dev
 ```
 
 - API: http://localhost:4000/api/ping
 - Swagger docs: http://localhost:4000/api-docs (raw spec at `/api-docs.json`)
 - Authentication guide: [docs/authentication.md](docs/authentication.md)
+- Companies, branches and branch context: [docs/companies-and-branches.md](docs/companies-and-branches.md)
 
 ## Scripts
 
@@ -26,7 +27,7 @@ npm run dev
 | `npm run build`     | Compile `src/` to `dist/`                                 |
 | `npm start`         | Run the compiled build                                    |
 | `npm run typecheck` | Type-check `src/` and `tests/`                            |
-| `npm run seed`      | Seed permissions, default roles and the Admin (idempotent) |
+| `npm run seed`      | Seed permissions, roles, Admin, demo company and users (idempotent) |
 | `npm test`          | Run the test suite against an in-memory MongoDB           |
 
 ## Environment variables
@@ -48,6 +49,7 @@ npm run dev
 | `SEED_ADMIN_NAME`        | seed     | `Administrator`         |
 | `SEED_ADMIN_EMAIL`       | seed     |                         |
 | `SEED_ADMIN_PASSWORD`    | seed     |                         |
+| `SEED_DEMO_PASSWORD`     | seed     | unset: no demo users    |
 
 See [docs/authentication.md](docs/authentication.md#environment-variables) for what each auth setting does.
 
