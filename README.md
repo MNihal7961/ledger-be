@@ -19,6 +19,7 @@ npm run dev
 - Authentication guide: [docs/authentication.md](docs/authentication.md)
 - Companies, branches and branch context: [docs/companies-and-branches.md](docs/companies-and-branches.md)
 - Accounting masters (accounts, taxes, parties, items, money format): [docs/masters.md](docs/masters.md)
+- Financial years and the lock date: [docs/financial-years.md](docs/financial-years.md)
 
 ## Scripts
 
