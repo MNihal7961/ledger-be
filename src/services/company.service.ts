@@ -2,6 +2,7 @@ import mongoose, { type Types } from "mongoose";
 import { type Branch, BranchModel } from "../models/branch.model.ts";
 import { type Company, CompanyModel } from "../models/company.model.ts";
 import { ApiError } from "../utils/ApiError.ts";
+import { formatDateOnly } from "../utils/date.ts";
 import { duplicateKeyFields } from "../utils/mongo.ts";
 import { ensureCompanyDefaults } from "./companyDefaults.service.ts";
 import type {
@@ -14,7 +15,7 @@ import type {
 type WithId<T> = T & { _id: Types.ObjectId };
 
 const COMPANY_FIELDS =
-  "name code baseCurrency trn address phone email isActive createdAt updatedAt";
+  "name code baseCurrency trn address phone email isActive lockDate createdAt updatedAt";
 const BRANCH_FIELDS =
   "companyId name code address phone isActive createdAt updatedAt";
 
@@ -28,6 +29,7 @@ const toCompanyView = (company: WithId<Company>) => ({
   phone: company.phone,
   email: company.email,
   isActive: company.isActive,
+  lockDate: company.lockDate ? formatDateOnly(company.lockDate) : null,
   createdAt: company.createdAt,
   updatedAt: company.updatedAt,
 });
