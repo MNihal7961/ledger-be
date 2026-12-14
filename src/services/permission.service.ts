@@ -1,7 +1,9 @@
 import { Types } from "mongoose";
+import type { PermissionKey } from "../config/permissions.ts";
 import { PermissionModel } from "../models/permission.model.ts";
 import { RoleModel } from "../models/role.model.ts";
 import { UserBranchRoleModel } from "../models/userBranchRole.model.ts";
+import { ApiError } from "../utils/ApiError.ts";
 
 type RoleWithPermissions = { id: string; name: string; permissions: string[] };
 
@@ -69,6 +71,21 @@ export const getPermissionKeys = async (
     assignments.map((assignment) => assignment.roleId),
   );
   return new Set([...roles.values()].flatMap((role) => role.permissions));
+};
+
+export const assertPermission = async (
+  userId: string,
+  branchId: string,
+  permission: PermissionKey,
+) => {
+  const permissions = await getPermissionKeys(userId, branchId);
+  if (!permissions.has(permission)) {
+    throw new ApiError(
+      403,
+      "AUTH_PERMISSION_DENIED",
+      `You do not have the "${permission}" permission`,
+    );
+  }
 };
 
 export const getRoleAssignments = async (
