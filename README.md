@@ -18,6 +18,7 @@ npm run dev
 - Swagger docs: http://localhost:4000/api-docs (raw spec at `/api-docs.json`)
 - Authentication guide: [docs/authentication.md](docs/authentication.md)
 - Companies, branches and branch context: [docs/companies-and-branches.md](docs/companies-and-branches.md)
+- Accounting masters (accounts, taxes, parties, items, money format): [docs/masters.md](docs/masters.md)
 
 ## Scripts
 
