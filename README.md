@@ -20,6 +20,7 @@ npm run dev
 - Companies, branches and branch context: [docs/companies-and-branches.md](docs/companies-and-branches.md)
 - Accounting masters (accounts, taxes, parties, items, money format): [docs/masters.md](docs/masters.md)
 - Financial years and the lock date: [docs/financial-years.md](docs/financial-years.md)
+- Voucher numbering and its flow diagram: [docs/voucher-numbering.md](docs/voucher-numbering.md)
 
 ## Scripts
 
