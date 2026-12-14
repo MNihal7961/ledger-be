@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseDateOnly } from "../utils/date.ts";
 import { parseAmount } from "../utils/money.ts";
 
 export const objectIdSchema = (label: string) =>
@@ -55,3 +56,18 @@ export const masterCodeSchema = (max: number) =>
       new RegExp(`^[A-Z0-9][A-Z0-9._-]{0,${max - 1}}$`),
       `Code must be 1–${max} letters, digits, dots, dashes or underscores`,
     );
+
+export const dateOnlySchema = z
+  .string({ error: "Date is required" })
+  .trim()
+  .transform((value, ctx) => {
+    const date = parseDateOnly(value);
+    if (!date) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter a valid date as YYYY-MM-DD",
+      });
+      return z.NEVER;
+    }
+    return date;
+  });
