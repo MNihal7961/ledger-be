@@ -5,6 +5,9 @@ export const ledgerQuerySchema = paginationSchema
   .extend({
     from: dateOnlySchema.optional(),
     to: dateOnlySchema.optional(),
+    format: z
+      .enum(["json", "csv"], { error: "Format must be json or csv" })
+      .default("json"),
   })
   .refine((query) => !query.from || !query.to || query.from <= query.to, {
     path: ["to"],

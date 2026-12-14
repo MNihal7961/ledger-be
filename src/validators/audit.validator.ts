@@ -27,8 +27,7 @@ const filters = {
 const datesInOrder = (q: {
   dateFrom?: Date | undefined;
   dateTo?: Date | undefined;
-}) =>
-  !q.dateFrom || !q.dateTo || q.dateFrom <= q.dateTo;
+}) => !q.dateFrom || !q.dateTo || q.dateFrom <= q.dateTo;
 
 const dateRule = {
   path: ["dateTo"],
