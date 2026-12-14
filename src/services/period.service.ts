@@ -202,3 +202,20 @@ export const assertDateOpen = async (
   }
   return { id: year._id, code: year.code };
 };
+
+// The financial year a date belongs to, ignoring the lock date and closed years
+// (used to preview voucher numbers).
+export const findFinancialYearForDate = async (companyId: string, date: Date) => {
+  const year = await FinancialYearModel.findOne({
+    companyId,
+    startDate: { $lte: date },
+    endDate: { $gte: date },
+  })
+    .select("code")
+    .lean();
+  if (!year) {
+    const message = "No financial year covers this date";
+    throw new ApiError(409, "NO_FINANCIAL_YEAR", message, { date: message });
+  }
+  return { id: year._id, code: year.code };
+};
