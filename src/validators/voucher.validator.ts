@@ -4,6 +4,7 @@ import { VOUCHER_STATUSES } from "../models/voucher.model.ts";
 import { todayUtc } from "../utils/date.ts";
 import {
   amountSchema,
+  csvOf,
   dateOnlySchema,
   objectIdSchema,
   paginationSchema,
@@ -139,18 +140,6 @@ export type VoucherInput = z.infer<typeof voucherInputSchema>;
 export type ItemVoucherInput = Extract<VoucherInput, { lines: unknown }>;
 export type PaymentVoucherInput = Extract<VoucherInput, { amount: unknown }>;
 export type JournalVoucherInput = Extract<VoucherInput, { type: "JV" }>;
-
-const csvOf = <T extends z.ZodType<unknown, string>>(item: T) =>
-  z
-    .string()
-    .trim()
-    .transform((value) =>
-      value
-        .split(",")
-        .map((part) => part.trim())
-        .filter(Boolean),
-    )
-    .pipe(z.array(item).min(1));
 
 export const PAYMENT_STATUSES = ["unpaid", "partly_paid", "paid"] as const;
 

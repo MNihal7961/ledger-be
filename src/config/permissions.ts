@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   "master.manage": "Create and update accounts, parties, items and taxes",
   "period.view": "View financial years and the lock date",
   "period.manage": "Manage financial years and the lock date",
+  "audit.view": "View the audit log of all companies and branches",
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
