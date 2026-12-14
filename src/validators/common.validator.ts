@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseAmount } from "../utils/money.ts";
 
 export const objectIdSchema = (label: string) =>
   z
@@ -11,3 +12,46 @@ export const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
+
+const numberOrString = z.union([z.number(), z.string().trim()], {
+  error: "Must be a number",
+});
+
+// "1234.5", "1234.50" or 1234.5 → 123450 (minor units). Up to 2 decimals, not negative.
+export const amountSchema = numberOrString.transform((value, ctx) => {
+  const minor = parseAmount(String(value));
+  if (minor === null) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Enter an amount of 0 or more with up to 2 decimals",
+    });
+    return z.NEVER;
+  }
+  return minor;
+});
+
+export const percentSchema = numberOrString.transform((value, ctx) => {
+  const text = String(value);
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text) || Number(text) > 100) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Enter a percentage from 0 to 100 with up to 2 decimals",
+    });
+    return z.NEVER;
+  }
+  return Number(text);
+});
+
+export const booleanQuery = z
+  .enum(["true", "false"])
+  .transform((value) => value === "true");
+
+export const masterCodeSchema = (max: number) =>
+  z
+    .string({ error: "Code is required" })
+    .trim()
+    .toUpperCase()
+    .regex(
+      new RegExp(`^[A-Z0-9][A-Z0-9._-]{0,${max - 1}}$`),
+      `Code must be 1–${max} letters, digits, dots, dashes or underscores`,
+    );
