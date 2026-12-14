@@ -27,17 +27,22 @@ type PermissionScope = "branch" | "global";
 
 // Use after `authenticate`: router.post('/vouchers', authenticate, requirePermission('voucher.create'), ...)
 // scope 'global' ignores X-Branch-Id, for company-wide data such as roles and permissions.
+// An array means any one of the permissions is enough.
 export const requirePermission =
-  (permission: PermissionKey, scope: PermissionScope = "branch") =>
+  (
+    permission: PermissionKey | PermissionKey[],
+    scope: PermissionScope = "branch",
+  ) =>
   async (req: Request, _res: Response, next: NextFunction) => {
     const { userId } = getAuth(req);
     const branchId = scope === "branch" ? getActiveBranchId(req) : undefined;
     const permissions = await getPermissionKeys(userId, branchId);
-    if (!permissions.has(permission)) {
+    const accepted = Array.isArray(permission) ? permission : [permission];
+    if (!accepted.some((key) => permissions.has(key))) {
       throw new ApiError(
         403,
         "AUTH_PERMISSION_DENIED",
-        `You do not have the "${permission}" permission`,
+        `You do not have the "${accepted.join('" or "')}" permission`,
       );
     }
     next();
