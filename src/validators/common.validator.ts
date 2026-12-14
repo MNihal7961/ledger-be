@@ -99,3 +99,15 @@ export const signedAmountSchema = numberOrString.transform((value, ctx) => {
   }
   return negative ? -minor : minor;
 });
+
+export const csvOf = <T extends z.ZodType<unknown, string>>(item: T) =>
+  z
+    .string()
+    .trim()
+    .transform((value) =>
+      value
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(item).min(1));
