@@ -1,4 +1,5 @@
 import type { OpenAPIV3 } from "openapi-types";
+import { auditPaths } from "./audit.docs.ts";
 import { authPaths, authSchemas } from "./auth.docs.ts";
 import { companyPaths, companySchemas } from "./company.docs.ts";
 import { ledgerPaths } from "./ledger.docs.ts";
@@ -26,6 +27,7 @@ export const swaggerSpec: OpenAPIV3.Document = {
     ...periodPaths,
     ...voucherPaths,
     ...ledgerPaths,
+    ...auditPaths,
   },
   components: {
     securitySchemes: {
