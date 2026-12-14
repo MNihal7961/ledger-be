@@ -3,6 +3,8 @@ import { z } from "zod";
 import { connectDB } from "../config/db.ts";
 import {
   seedAdmin,
+  seedDemoCompany,
+  seedDemoUsers,
   seedPermissionsAndRoles,
 } from "../services/seed.service.ts";
 import { logger } from "../utils/logger.ts";
@@ -13,6 +15,7 @@ const seedEnv = z
     SEED_ADMIN_NAME: z.string().trim().min(1).max(100).default("Administrator"),
     SEED_ADMIN_EMAIL: emailSchema,
     SEED_ADMIN_PASSWORD: passwordSchema,
+    SEED_DEMO_PASSWORD: passwordSchema.optional(),
   })
   .safeParse(process.env);
 
@@ -41,6 +44,22 @@ try {
     logger.warn(
       "This user already has a different or inactive global role; it was not changed",
     );
+  }
+
+  const demo = await seedDemoCompany();
+  logger.info("Demo company DEMO with branches DXB and AUH is up to date");
+
+  if (seedEnv.data.SEED_DEMO_PASSWORD) {
+    const users = await seedDemoUsers(seedEnv.data.SEED_DEMO_PASSWORD, demo);
+    for (const user of users) {
+      logger.info(
+        user.created
+          ? `Demo user created: ${user.email}`
+          : `Demo user already exists, password left unchanged: ${user.email}`,
+      );
+    }
+  } else {
+    logger.warn("SEED_DEMO_PASSWORD is not set: demo users were skipped");
   }
 } catch (err) {
   logger.error("Seed failed:", err);
