@@ -12,6 +12,8 @@ export const PERMISSIONS = {
   "company.manage": "Create and update companies and branches",
   "master.view": "View accounts, parties, items and taxes",
   "master.manage": "Create and update accounts, parties, items and taxes",
+  "period.view": "View financial years and the lock date",
+  "period.manage": "Manage financial years and the lock date",
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -48,14 +50,20 @@ export const DEFAULT_ROLES: Record<
       "report.view",
       "master.view",
       "master.manage",
+      "period.view",
     ],
   },
   Clerk: {
     description: "Creates draft vouchers",
-    permissions: ["voucher.view", "voucher.create", "master.view"],
+    permissions: [
+      "voucher.view",
+      "voucher.create",
+      "master.view",
+      "period.view",
+    ],
   },
   Viewer: {
     description: "Read-only access to vouchers and reports",
-    permissions: ["voucher.view", "report.view", "master.view"],
+    permissions: ["voucher.view", "report.view", "master.view", "period.view"],
   },
 };

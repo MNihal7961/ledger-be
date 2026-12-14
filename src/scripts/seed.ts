@@ -48,7 +48,7 @@ try {
 
   const demo = await seedDemoCompany();
   logger.info(
-    "Demo company DEMO (branches DXB and AUH, chart of accounts, taxes, parties, items) is up to date",
+    "Demo company DEMO (branches DXB and AUH, financial years, chart of accounts, taxes, parties, items) is up to date",
   );
 
   if (seedEnv.data.SEED_DEMO_PASSWORD) {
