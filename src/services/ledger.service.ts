@@ -5,8 +5,9 @@ import { LedgerEntryModel } from "../models/ledgerEntry.model.ts";
 import { PartyModel } from "../models/party.model.ts";
 import type { BranchContext } from "../types/express.d.ts";
 import { ApiError } from "../utils/ApiError.ts";
+import { toCsv } from "../utils/csv.ts";
 import { formatDateOnly } from "../utils/date.ts";
-import { formatAmount } from "../utils/money.ts";
+import { formatAmount, formatBalance } from "../utils/money.ts";
 import { pageInfo } from "../utils/mongo.ts";
 import type { LedgerQuery } from "../validators/ledger.validator.ts";
 import type { PostingRow } from "./posting.service.ts";
@@ -81,11 +82,6 @@ export const reverseLedgerRows = async (
     { session },
   );
 };
-
-const formatBalance = (minor: number) => ({
-  amount: formatAmount(Math.abs(minor)),
-  side: minor > 0 ? "Dr" : minor < 0 ? "Cr" : null,
-});
 
 type StatementMatch =
   { accountId: Types.ObjectId } | { partyId: Types.ObjectId };
@@ -285,3 +281,73 @@ export const getPartyLedger = async (
     ...(await buildStatement(ctx, { partyId: party._id }, query)),
   };
 };
+
+export const STATEMENT_EXPORT_LIMIT = 10_000;
+
+type StatementView = Awaited<ReturnType<typeof buildStatement>>;
+
+export const statementCsv = (statement: StatementView) =>
+  toCsv(
+    [
+      "Date",
+      "Voucher",
+      "Type",
+      "Account",
+      "Party",
+      "Narration",
+      "Debit",
+      "Credit",
+      "Balance",
+      "Side",
+    ],
+    [
+      [
+        statement.period.from ?? "",
+        "",
+        "",
+        "",
+        "",
+        "Opening balance",
+        "",
+        "",
+        statement.opening.amount,
+        statement.opening.side ?? "",
+      ],
+      ...statement.rows.map((row) => [
+        row.date,
+        row.voucherNumber,
+        row.voucherType,
+        row.account ? `${row.account.code} ${row.account.name}` : "",
+        row.party ? `${row.party.code} ${row.party.name}` : "",
+        row.isReversal ? `${row.narration} (reversal)` : row.narration,
+        row.debit,
+        row.credit,
+        row.balance.amount,
+        row.balance.side ?? "",
+      ]),
+      [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Total",
+        statement.totals.debit,
+        statement.totals.credit,
+        "",
+        "",
+      ],
+      [
+        statement.period.to ?? "",
+        "",
+        "",
+        "",
+        "",
+        "Closing balance",
+        "",
+        "",
+        statement.closing.amount,
+        statement.closing.side ?? "",
+      ],
+    ],
+  );

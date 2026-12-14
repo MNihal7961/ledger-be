@@ -75,7 +75,7 @@ export const getPermissionKeys = async (
 
 export const assertPermission = async (
   userId: string,
-  branchId: string,
+  branchId: string | undefined,
   permission: PermissionKey,
 ) => {
   const permissions = await getPermissionKeys(userId, branchId);
