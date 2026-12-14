@@ -15,7 +15,7 @@ export type RoleAssignment = {
 
 const GLOBAL_SCOPE = { companyId: null, branchId: null };
 
-const loadRoles = async (
+export const loadRoles = async (
   roleIds: Types.ObjectId[],
 ): Promise<Map<string, RoleWithPermissions>> => {
   if (roleIds.length === 0) return new Map();
