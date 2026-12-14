@@ -1,19 +1,9 @@
 import mongoose, { type ClientSession, Types } from "mongoose";
-import {
-  PARTY_TYPE_FOR,
-  VOUCHER_TYPES,
-  type ItemVoucherType,
-  type VoucherType,
-} from "../config/voucherTypes.ts";
-import {
-  AccountModel,
-  type SystemAccountKey,
-} from "../models/account.model.ts";
+import { VOUCHER_TYPES, type VoucherType } from "../config/voucherTypes.ts";
+import { AccountModel } from "../models/account.model.ts";
 import { FinancialYearModel } from "../models/financialYear.model.ts";
-import { ItemModel } from "../models/item.model.ts";
 import { LedgerEntryModel } from "../models/ledgerEntry.model.ts";
 import { PartyModel } from "../models/party.model.ts";
-import { TaxModel } from "../models/tax.model.ts";
 import { UserModel } from "../models/user.model.ts";
 import { VoucherModel } from "../models/voucher.model.ts";
 import type { BranchContext } from "../types/express.d.ts";
@@ -21,12 +11,14 @@ import { ApiError } from "../utils/ApiError.ts";
 import { formatDateOnly } from "../utils/date.ts";
 import { formatAmount } from "../utils/money.ts";
 import type {
-  ItemVoucherInput,
-  JournalVoucherInput,
-  PaymentVoucherInput,
+  PaymentStatus,
   VoucherInput,
 } from "../validators/voucher.validator.ts";
-import { writeLedgerRows } from "./ledger.service.ts";
+import {
+  replaceLedgerRows,
+  reverseLedgerRows,
+  writeLedgerRows,
+} from "./ledger.service.ts";
 import {
   ensureCounter,
   previewNextNumber,
@@ -38,434 +30,69 @@ import {
   checkDate,
   findFinancialYearForDate,
 } from "./period.service.ts";
+import { assertPermission } from "./permission.service.ts";
+import type { Totals } from "./posting.service.ts";
 import {
-  balancedRows,
-  calculateLine,
-  ITEM_SYSTEM_ACCOUNTS,
-  itemVoucherRows,
-  type LineAmounts,
-  paymentVoucherRows,
-  type PostingRow,
-  sumLines,
-  type Totals,
-} from "./posting.service.ts";
-
-type FieldErrors = Record<string, string>;
-
-type LineDoc = LineAmounts & {
-  itemId: Types.ObjectId;
-  itemCode: string;
-  itemName: string;
-  description: string;
-  qty: number;
-  rate: number;
-  discountPercent: number;
-  taxId: Types.ObjectId;
-  taxCode: string;
-  taxRate: number;
-};
-
-type EntryDoc = {
-  accountId: Types.ObjectId;
-  partyId: Types.ObjectId | null;
-  description: string;
-  debit: number;
-  credit: number;
-};
-
-type PartyRef = {
-  id: Types.ObjectId;
-  name: string;
-  creditLimit: number | null;
-};
-
-type BuiltVoucher = {
-  type: VoucherType;
-  date: Date;
-  reference: string;
-  narration: string;
-  party: PartyRef | null;
-  partyAccountId: Types.ObjectId | null;
-  cashBankAccountId: Types.ObjectId | null;
-  lines: LineDoc[];
-  entries: EntryDoc[];
-  totals: Totals;
-  rows: PostingRow[];
-};
-
-type StoredVoucher = {
-  type: VoucherType;
-  date: Date;
-  reference: string;
-  narration: string;
-  partyId?: Types.ObjectId | null;
-  cashBankAccountId?: Types.ObjectId | null;
-  lines: LineDoc[];
-  entries: (Omit<EntryDoc, "partyId"> & { partyId?: Types.ObjectId | null })[];
-  totals: Totals;
-};
-
-const invalid = (fields: FieldErrors) =>
-  new ApiError(400, "VALIDATION_ERROR", "Request validation failed", fields);
+  type AllocationDoc,
+  type BuiltVoucher,
+  buildVoucher,
+  type EntryDoc,
+  invalid,
+  key,
+  type LineDoc,
+  storedToInput,
+  voucherFields,
+} from "./voucherBuild.service.ts";
 
 const voucherNotFound = () =>
   new ApiError(404, "VOUCHER_NOT_FOUND", "Voucher not found");
 
-const notDraft = () =>
-  new ApiError(409, "VOUCHER_NOT_DRAFT", "Only a draft voucher can be posted");
+const notDraft = (message = "Only a draft voucher can be posted") =>
+  new ApiError(409, "VOUCHER_NOT_DRAFT", message);
 
-const key = (id: Types.ObjectId | string) => id.toString().toLowerCase();
+const versionConflict = () =>
+  new ApiError(
+    409,
+    "VOUCHER_VERSION_CONFLICT",
+    "This voucher was changed by someone else. Reload it and try again.",
+    { version: "Out of date" },
+  );
 
-const throwIfAny = (errors: FieldErrors) => {
-  if (Object.keys(errors).length > 0) throw invalid(errors);
+const linkedPayments = (message: string, field = "status") =>
+  new ApiError(409, "VOUCHER_HAS_LINKED_PAYMENTS", message, {
+    [field]: message,
+  });
+
+export const paymentStatusOf = (voucher: {
+  type: string;
+  status: string;
+  totals: { total: number };
+  settledAmount?: number | null;
+}): PaymentStatus | null => {
+  if (voucher.status !== "posted") return null;
+  if (voucher.type !== "SI" && voucher.type !== "PI") return null;
+  const settled = voucher.settledAmount ?? 0;
+  if (settled === 0) return "unpaid";
+  return settled < voucher.totals.total ? "partly_paid" : "paid";
 };
 
-const loadSystemAccounts = async (
-  companyId: string,
-  keys: SystemAccountKey[],
+const loadVoucher = async (
+  ctx: BranchContext,
+  voucherId: string | Types.ObjectId,
 ) => {
-  const accounts = await AccountModel.find({
-    companyId,
-    systemKey: { $in: keys },
-  })
-    .select("systemKey")
-    .lean();
-  const map = new Map<SystemAccountKey, Types.ObjectId>();
-  for (const account of accounts) {
-    if (account.systemKey) {
-      map.set(account.systemKey as SystemAccountKey, account._id);
-    }
-  }
-  return map;
-};
-
-const loadParty = async (
-  companyId: string,
-  partyId: string,
-  type: keyof typeof PARTY_TYPE_FOR,
-  errors: FieldErrors,
-): Promise<PartyRef | null> => {
-  const party = await PartyModel.findOne({ _id: partyId, companyId })
-    .select("type name isActive creditLimit")
-    .lean();
-  const expected = PARTY_TYPE_FOR[type];
-  if (!party) errors.partyId = "Party not found";
-  else if (party.type !== expected) errors.partyId = `Choose a ${expected}`;
-  else if (!party.isActive) errors.partyId = "Party is inactive";
-  else {
-    return {
-      id: party._id,
-      name: party.name,
-      creditLimit: party.creditLimit ?? null,
-    };
-  }
-  return null;
-};
-
-const buildItemVoucher = async (
-  companyId: string,
-  input: ItemVoucherInput,
-): Promise<BuiltVoucher> => {
-  const errors: FieldErrors = {};
-  const party = await loadParty(companyId, input.partyId, input.type, errors);
-
-  const items = await ItemModel.find({
-    _id: { $in: input.lines.map((line) => line.itemId) },
-    companyId,
-  })
-    .select("code name price taxId isActive")
-    .lean();
-  const itemById = new Map(items.map((item) => [key(item._id), item]));
-
-  const taxIds = input.lines.flatMap((line) => {
-    const taxId = line.taxId ?? itemById.get(key(line.itemId))?.taxId;
-    return taxId ? [taxId] : [];
-  });
-  const taxes = await TaxModel.find({ _id: { $in: taxIds }, companyId })
-    .select("code rate isActive")
-    .lean();
-  const taxById = new Map(taxes.map((tax) => [key(tax._id), tax]));
-
-  const lines: LineDoc[] = [];
-  input.lines.forEach((line, i) => {
-    const item = itemById.get(key(line.itemId));
-    if (!item || !item.isActive) {
-      errors[`lines.${i}.itemId`] = item
-        ? "Item is inactive"
-        : "Item not found";
-      return;
-    }
-    const tax = taxById.get(key(line.taxId ?? item.taxId));
-    if (!tax || !tax.isActive) {
-      errors[`lines.${i}.taxId`] = tax ? "Tax is inactive" : "Tax not found";
-      return;
-    }
-    const rate = line.rate ?? item.price;
-    lines.push({
-      itemId: item._id,
-      itemCode: item.code,
-      itemName: item.name,
-      description: line.description,
-      qty: line.qty,
-      rate,
-      discountPercent: line.discountPercent,
-      taxId: tax._id,
-      taxCode: tax.code,
-      taxRate: tax.rate,
-      ...calculateLine({
-        qty: line.qty,
-        rate,
-        discountPercent: line.discountPercent,
-        taxRate: tax.rate,
-      }),
-    });
-  });
-  throwIfAny(errors);
-  if (!party) throw invalid({ partyId: "Party not found" });
-
-  const totals = sumLines(lines, input.roundOff);
-  if (totals.total <= 0) {
-    throw invalid({ lines: "The voucher total must be more than 0" });
-  }
-
-  const accounts = await loadSystemAccounts(
-    companyId,
-    ITEM_SYSTEM_ACCOUNTS(input.type),
-  );
-  const { rows } = balancedRows(
-    itemVoucherRows(input.type, totals, party.id, accounts),
-  );
-  return {
-    type: input.type,
-    date: input.date,
-    reference: input.reference,
-    narration: input.narration,
-    party,
-    partyAccountId: rows[0]?.accountId ?? null,
-    cashBankAccountId: null,
-    lines,
-    entries: [],
-    totals,
-    rows,
-  };
-};
-
-const buildPaymentVoucher = async (
-  companyId: string,
-  input: PaymentVoucherInput,
-): Promise<BuiltVoucher> => {
-  const errors: FieldErrors = {};
-  const party = await loadParty(companyId, input.partyId, input.type, errors);
-  const cashBank = await AccountModel.findOne({
-    _id: input.cashBankAccountId,
-    companyId,
-  })
-    .select("isCashBank isActive")
-    .lean();
-  if (!cashBank || !cashBank.isCashBank) {
-    errors.cashBankAccountId = "Choose a cash or bank account";
-  } else if (!cashBank.isActive) {
-    errors.cashBankAccountId = "Account is inactive";
-  }
-  throwIfAny(errors);
-  if (!party || !cashBank) throw invalid({ partyId: "Party not found" });
-
-  const partyKey: SystemAccountKey =
-    input.type === "RV" ? "CUSTOMERS" : "SUPPLIERS";
-  const accounts = await loadSystemAccounts(companyId, [partyKey]);
-  const { rows } = balancedRows(
-    paymentVoucherRows(
-      input.type,
-      input.amount,
-      cashBank._id,
-      party.id,
-      accounts,
-    ),
-  );
-  const amount = input.amount;
-  return {
-    type: input.type,
-    date: input.date,
-    reference: input.reference,
-    narration: input.narration,
-    party,
-    partyAccountId: accounts.get(partyKey) ?? null,
-    cashBankAccountId: cashBank._id,
-    lines: [],
-    entries: [],
-    totals: {
-      amount,
-      discount: 0,
-      net: amount,
-      vat: 0,
-      roundOff: 0,
-      total: amount,
-    },
-    rows,
-  };
-};
-
-const CONTROL_PARTY_TYPE: Partial<
-  Record<SystemAccountKey, "customer" | "supplier">
-> = {
-  CUSTOMERS: "customer",
-  SUPPLIERS: "supplier",
-};
-
-const buildJournalVoucher = async (
-  companyId: string,
-  input: JournalVoucherInput,
-): Promise<BuiltVoucher> => {
-  const errors: FieldErrors = {};
-  const accounts = await AccountModel.find({
-    _id: { $in: input.entries.map((entry) => entry.accountId) },
-    companyId,
-  })
-    .select("systemKey isActive")
-    .lean();
-  const parties = await PartyModel.find({
-    _id: {
-      $in: input.entries.flatMap((entry) =>
-        entry.partyId ? [entry.partyId] : [],
-      ),
-    },
-    companyId,
-  })
-    .select("type isActive")
-    .lean();
-  const accountById = new Map(
-    accounts.map((account) => [key(account._id), account]),
-  );
-  const partyById = new Map(parties.map((party) => [key(party._id), party]));
-
-  const entries: EntryDoc[] = [];
-  input.entries.forEach((entry, i) => {
-    const account = accountById.get(key(entry.accountId));
-    if (!account || !account.isActive) {
-      errors[`entries.${i}.accountId`] = account
-        ? "Account is inactive"
-        : "Account not found";
-      return;
-    }
-    const partyType = account.systemKey
-      ? CONTROL_PARTY_TYPE[account.systemKey as SystemAccountKey]
-      : undefined;
-    const party = entry.partyId ? partyById.get(key(entry.partyId)) : undefined;
-
-    if (!partyType) {
-      if (entry.partyId) {
-        errors[`entries.${i}.partyId`] =
-          "Only Customers or Suppliers rows take a party";
-        return;
-      }
-    } else if (!entry.partyId) {
-      errors[`entries.${i}.partyId`] = `Choose a ${partyType} for this row`;
-      return;
-    } else if (!party || party.type !== partyType) {
-      errors[`entries.${i}.partyId`] = `Choose a ${partyType}`;
-      return;
-    } else if (!party.isActive) {
-      errors[`entries.${i}.partyId`] = "Party is inactive";
-      return;
-    }
-
-    entries.push({
-      accountId: account._id,
-      partyId: party?._id ?? null,
-      description: entry.description,
-      debit: entry.debit,
-      credit: entry.credit,
-    });
-  });
-  throwIfAny(errors);
-
-  const { rows, debit } = balancedRows(
-    entries.map(({ accountId, partyId, debit, credit }) => ({
-      accountId,
-      partyId,
-      debit,
-      credit,
-    })),
-  );
-  return {
-    type: "JV",
-    date: input.date,
-    reference: input.reference,
-    narration: input.narration,
-    party: null,
-    partyAccountId: null,
-    cashBankAccountId: null,
-    lines: [],
-    entries,
-    totals: {
-      amount: debit,
-      discount: 0,
-      net: debit,
-      vat: 0,
-      roundOff: 0,
-      total: debit,
-    },
-    rows,
-  };
-};
-
-const buildVoucher = (companyId: string, input: VoucherInput) => {
-  if (input.type === "JV") return buildJournalVoucher(companyId, input);
-  if (input.type === "RV" || input.type === "PV") {
-    return buildPaymentVoucher(companyId, input);
-  }
-  return buildItemVoucher(companyId, input);
-};
-
-const storedToInput = (voucher: StoredVoucher): VoucherInput => {
-  const common = {
-    date: voucher.date,
-    reference: voucher.reference,
-    narration: voucher.narration,
-    post: true,
-  };
-  if (voucher.type === "JV") {
-    return {
-      ...common,
-      type: "JV",
-      entries: voucher.entries.map((entry) => ({
-        accountId: entry.accountId.toString(),
-        partyId: entry.partyId ? entry.partyId.toString() : null,
-        description: entry.description,
-        debit: entry.debit,
-        credit: entry.credit,
-      })),
-    };
-  }
-  if (voucher.type === "RV" || voucher.type === "PV") {
-    return {
-      ...common,
-      type: voucher.type,
-      partyId: String(voucher.partyId),
-      cashBankAccountId: String(voucher.cashBankAccountId),
-      amount: voucher.totals.total,
-    };
-  }
-  return {
-    ...common,
-    type: voucher.type as ItemVoucherType,
-    partyId: String(voucher.partyId),
-    roundOff: voucher.totals.roundOff,
-    lines: voucher.lines.map((line) => ({
-      itemId: line.itemId.toString(),
-      description: line.description,
-      qty: line.qty,
-      rate: line.rate,
-      discountPercent: line.discountPercent,
-      taxId: line.taxId.toString(),
-    })),
-  };
+  const voucher = await VoucherModel.findOne({
+    _id: voucherId,
+    branchId: ctx.branchId,
+  }).lean();
+  if (!voucher) throw voucherNotFound();
+  return voucher;
 };
 
 const creditLimitStatus = async (
   companyId: string,
   built: BuiltVoucher,
   session?: ClientSession,
+  excludeVoucherId?: Types.ObjectId,
 ) => {
   const limit = built.party?.creditLimit;
   if (built.type !== "SI" || limit == null || !built.party) return null;
@@ -477,6 +104,7 @@ const creditLimitStatus = async (
         companyId: new Types.ObjectId(companyId),
         partyId: built.party.id,
         accountId: built.partyAccountId,
+        ...(excludeVoucherId ? { voucherId: { $ne: excludeVoucherId } } : {}),
       },
     },
     {
@@ -496,8 +124,14 @@ const assertCreditLimit = async (
   companyId: string,
   built: BuiltVoucher,
   session: ClientSession,
+  excludeVoucherId?: Types.ObjectId,
 ) => {
-  const status = await creditLimitStatus(companyId, built, session);
+  const status = await creditLimitStatus(
+    companyId,
+    built,
+    session,
+    excludeVoucherId,
+  );
   if (status?.exceeded) {
     const message = `This invoice takes ${built.party?.name ?? "the customer"} to ${formatAmount(status.afterVoucher)}, over the credit limit of ${formatAmount(status.limit)}`;
     throw new ApiError(409, "CREDIT_LIMIT_EXCEEDED", message, {
@@ -506,22 +140,75 @@ const assertCreditLimit = async (
   }
 };
 
-const voucherFields = (built: BuiltVoucher) => ({
-  date: built.date,
-  partyId: built.party?.id ?? null,
-  cashBankAccountId: built.cashBankAccountId,
-  reference: built.reference,
-  narration: built.narration,
-  lines: built.lines,
-  entries: built.entries,
-  totals: built.totals,
-});
+const applyAllocations = async (
+  allocations: AllocationDoc[],
+  session: ClientSession,
+) => {
+  for (const [i, allocation] of allocations.entries()) {
+    const result = await VoucherModel.updateOne(
+      {
+        _id: allocation.invoiceId,
+        status: "posted",
+        $expr: {
+          $lte: [
+            { $add: ["$settledAmount", allocation.amount] },
+            "$totals.total",
+          ],
+        },
+      },
+      { $inc: { settledAmount: allocation.amount } },
+      { session },
+    );
+    if (result.matchedCount > 0) continue;
+
+    const invoice = await VoucherModel.findById(allocation.invoiceId)
+      .select("status totals settledAmount")
+      .session(session)
+      .lean();
+    if (!invoice || invoice.status !== "posted") {
+      const message = `${allocation.invoiceNumber} is no longer posted`;
+      throw new ApiError(409, "INVOICE_NOT_POSTED", message, {
+        [`allocations.${i}.invoiceId`]: message,
+      });
+    }
+    const message = `Only ${formatAmount(invoice.totals.total - (invoice.settledAmount ?? 0))} is outstanding on ${allocation.invoiceNumber}`;
+    throw new ApiError(409, "ALLOCATION_EXCEEDS_OUTSTANDING", message, {
+      [`allocations.${i}.amount`]: message,
+    });
+  }
+};
+
+const releaseAllocations = async (
+  allocations: AllocationDoc[],
+  session: ClientSession,
+) => {
+  for (const allocation of allocations) {
+    await VoucherModel.updateOne(
+      { _id: allocation.invoiceId },
+      { $inc: { settledAmount: -allocation.amount } },
+      { session },
+    );
+  }
+};
+
+const explainDraftMiss = async (
+  draftId: Types.ObjectId,
+  session: ClientSession,
+) => {
+  const current = await VoucherModel.findById(draftId)
+    .select("status")
+    .session(session)
+    .lean();
+  return current?.status === "draft"
+    ? versionConflict()
+    : notDraft("This voucher is no longer a draft");
+};
 
 const commitPosting = async (
   ctx: BranchContext,
   userId: string,
   built: BuiltVoucher,
-  draftId?: Types.ObjectId,
+  draft?: { id: Types.ObjectId; version?: number | undefined },
 ) => {
   const year = await findFinancialYearForDate(ctx.companyId, built.date);
   const scope: NumberingScope = {
@@ -534,7 +221,7 @@ const commitPosting = async (
   };
   await ensureCounter(scope);
 
-  const voucherId = draftId ?? new Types.ObjectId();
+  const voucherId = draft?.id ?? new Types.ObjectId();
   await mongoose.connection.transaction(async (session) => {
     await assertDateOpen(ctx.companyId, built.date, session);
     await assertCreditLimit(ctx.companyId, built, session);
@@ -549,13 +236,20 @@ const commitPosting = async (
       postedAt: new Date(),
       updatedBy: new Types.ObjectId(userId),
     };
-    if (draftId) {
+    if (draft) {
       const result = await VoucherModel.updateOne(
-        { _id: draftId, branchId: ctx.branchId, status: "draft" },
-        { $set: posted },
+        {
+          _id: draft.id,
+          branchId: ctx.branchId,
+          status: "draft",
+          ...(draft.version === undefined ? {} : { version: draft.version }),
+        },
+        { $set: posted, $inc: { version: 1 } },
         { session },
       );
-      if (result.matchedCount === 0) throw notDraft();
+      if (result.matchedCount === 0) {
+        throw await explainDraftMiss(draft.id, session);
+      }
     } else {
       await VoucherModel.create(
         [
@@ -572,6 +266,7 @@ const commitPosting = async (
       );
     }
 
+    await applyAllocations(built.allocations, session);
     await writeLedgerRows(
       {
         companyId: ctx.companyId,
@@ -625,6 +320,21 @@ const loadNames = async (
   };
 };
 
+type LedgerRowView = {
+  accountId: Types.ObjectId;
+  partyId: Types.ObjectId | null;
+  debit: number;
+  credit: number;
+  isReversal: boolean;
+};
+
+type PaymentLink = {
+  id: Types.ObjectId;
+  number: string;
+  date: Date;
+  amount: number;
+};
+
 type VoucherView = {
   id: string | null;
   type: VoucherType;
@@ -638,11 +348,18 @@ type VoucherView = {
   narration: string;
   lines: LineDoc[];
   entries: EntryDoc[];
+  allocations: AllocationDoc[];
   totals: Totals;
+  settledAmount: number;
+  payments: PaymentLink[];
   version: number;
   createdBy: Types.ObjectId | null;
+  updatedBy: Types.ObjectId | null;
   postedBy: Types.ObjectId | null;
   postedAt: Date | null;
+  cancelledBy: Types.ObjectId | null;
+  cancelledAt: Date | null;
+  cancelReason: string;
   createdAt: Date | null;
   updatedAt: Date | null;
 };
@@ -656,7 +373,7 @@ const formatTotals = (totals: Totals) => ({
   total: formatAmount(totals.total),
 });
 
-const describeVoucher = async (voucher: VoucherView, rows: PostingRow[]) => {
+const describeVoucher = async (voucher: VoucherView, rows: LedgerRowView[]) => {
   const names = await loadNames(
     compact([
       voucher.cashBankAccountId,
@@ -668,10 +385,16 @@ const describeVoucher = async (voucher: VoucherView, rows: PostingRow[]) => {
       ...voucher.entries.map((e) => e.partyId),
       ...rows.map((r) => r.partyId),
     ]),
-    compact([voucher.createdBy, voucher.postedBy]),
+    compact([
+      voucher.createdBy,
+      voucher.updatedBy,
+      voucher.postedBy,
+      voucher.cancelledBy,
+    ]),
   );
   const ref = <T>(map: Map<string, T>, id: Types.ObjectId | null) =>
     id ? (map.get(key(id)) ?? null) : null;
+  const paymentStatus = paymentStatusOf(voucher);
 
   return {
     id: voucher.id,
@@ -709,19 +432,47 @@ const describeVoucher = async (voucher: VoucherView, rows: PostingRow[]) => {
       debit: formatAmount(entry.debit),
       credit: formatAmount(entry.credit),
     })),
+    allocations: voucher.allocations.map((a) => ({
+      invoiceId: a.invoiceId.toString(),
+      invoiceNumber: a.invoiceNumber,
+      amount: formatAmount(a.amount),
+    })),
     totals: formatTotals(voucher.totals),
+    settlement: paymentStatus && {
+      paymentStatus,
+      settled: formatAmount(voucher.settledAmount),
+      outstanding: formatAmount(voucher.totals.total - voucher.settledAmount),
+      payments: voucher.payments.map((p) => ({
+        id: p.id.toString(),
+        number: p.number,
+        date: formatDateOnly(p.date),
+        amount: formatAmount(p.amount),
+      })),
+    },
     ledger: {
       rows: rows.map((row) => ({
         account: ref(names.account, row.accountId),
         party: ref(names.party, row.partyId),
         debit: formatAmount(row.debit),
         credit: formatAmount(row.credit),
+        isReversal: row.isReversal,
       })),
       totalDebit: formatAmount(rows.reduce((sum, row) => sum + row.debit, 0)),
-      totalCredit: formatAmount(rows.reduce((sum, row) => sum + row.credit, 0)),
+      totalCredit: formatAmount(
+        rows.reduce((sum, row) => sum + row.credit, 0),
+      ),
     },
+    cancellation:
+      voucher.status === "cancelled"
+        ? {
+            reason: voucher.cancelReason,
+            by: ref(names.user, voucher.cancelledBy),
+            at: voucher.cancelledAt,
+          }
+        : null,
     version: voucher.version,
     createdBy: ref(names.user, voucher.createdBy),
+    updatedBy: ref(names.user, voucher.updatedBy),
     postedBy: ref(names.user, voucher.postedBy),
     postedAt: voucher.postedAt,
     createdAt: voucher.createdAt,
@@ -729,25 +480,45 @@ const describeVoucher = async (voucher: VoucherView, rows: PostingRow[]) => {
   };
 };
 
+const loadPayments = async (invoiceId: Types.ObjectId) => {
+  const payments = await VoucherModel.find({
+    "allocations.invoiceId": invoiceId,
+    status: "posted",
+  })
+    .select("number date allocations")
+    .sort({ date: 1, _id: 1 })
+    .lean();
+  return payments.map((payment) => ({
+    id: payment._id,
+    number: payment.number ?? "",
+    date: payment.date,
+    amount: payment.allocations
+      .filter((a) => key(a.invoiceId) === key(invoiceId))
+      .reduce((sum, a) => sum + a.amount, 0),
+  }));
+};
+
 export const getVoucher = async (
   ctx: BranchContext,
   voucherId: string | Types.ObjectId,
 ) => {
-  const voucher = await VoucherModel.findOne({
-    _id: voucherId,
-    branchId: ctx.branchId,
-  }).lean();
-  if (!voucher) throw voucherNotFound();
+  const voucher = await loadVoucher(ctx, voucherId);
+  const isInvoice = voucher.type === "SI" || voucher.type === "PI";
 
-  const rows = await LedgerEntryModel.find({ voucherId: voucher._id })
-    .select("accountId partyId debit credit")
-    .sort({ _id: 1 })
-    .lean();
-  const year = voucher.financialYearId
-    ? await FinancialYearModel.findById(voucher.financialYearId)
-        .select("code")
-        .lean()
-    : null;
+  const [rows, year, payments] = await Promise.all([
+    LedgerEntryModel.find({ voucherId: voucher._id })
+      .select("accountId partyId debit credit isReversal")
+      .sort({ _id: 1 })
+      .lean(),
+    voucher.financialYearId
+      ? FinancialYearModel.findById(voucher.financialYearId)
+          .select("code")
+          .lean()
+      : null,
+    isInvoice && (voucher.settledAmount ?? 0) > 0
+      ? loadPayments(voucher._id)
+      : [],
+  ]);
 
   return describeVoucher(
     {
@@ -766,15 +537,26 @@ export const getVoucher = async (
         ...entry,
         partyId: entry.partyId ?? null,
       })),
+      allocations: voucher.allocations ?? [],
       totals: voucher.totals,
+      settledAmount: voucher.settledAmount ?? 0,
+      payments,
       version: voucher.version,
       createdBy: voucher.createdBy,
+      updatedBy: voucher.updatedBy,
       postedBy: voucher.postedBy ?? null,
       postedAt: voucher.postedAt ?? null,
+      cancelledBy: voucher.cancelledBy ?? null,
+      cancelledAt: voucher.cancelledAt ?? null,
+      cancelReason: voucher.cancelReason ?? "",
       createdAt: voucher.createdAt,
       updatedAt: voucher.updatedAt,
     },
-    rows.map((row) => ({ ...row, partyId: row.partyId ?? null })),
+    rows.map((row) => ({
+      ...row,
+      partyId: row.partyId ?? null,
+      isReversal: row.isReversal ?? false,
+    })),
   );
 };
 
@@ -782,7 +564,7 @@ export const previewVoucher = async (
   ctx: BranchContext,
   input: VoucherInput,
 ) => {
-  const built = await buildVoucher(ctx.companyId, input);
+  const built = await buildVoucher(ctx, input);
   const period = await checkDate(ctx.companyId, built.date);
   const creditLimit = await creditLimitStatus(ctx.companyId, built);
   const numberPreview = period.financialYear
@@ -804,15 +586,22 @@ export const previewVoucher = async (
         narration: built.narration,
         lines: built.lines,
         entries: built.entries,
+        allocations: built.allocations,
         totals: built.totals,
+        settledAmount: 0,
+        payments: [],
         version: 1,
         createdBy: null,
+        updatedBy: null,
         postedBy: null,
         postedAt: null,
+        cancelledBy: null,
+        cancelledAt: null,
+        cancelReason: "",
         createdAt: null,
         updatedAt: null,
       },
-      built.rows,
+      built.rows.map((row) => ({ ...row, isReversal: false })),
     ),
     numberPreview,
     period: {
@@ -834,7 +623,7 @@ export const createVoucher = async (
   userId: string,
   input: VoucherInput,
 ) => {
-  const built = await buildVoucher(ctx.companyId, input);
+  const built = await buildVoucher(ctx, input);
   if (input.post) {
     return getVoucher(ctx, await commitPosting(ctx, userId, built));
   }
@@ -854,15 +643,304 @@ export const postVoucher = async (
   ctx: BranchContext,
   userId: string,
   voucherId: string,
+  version?: number,
 ) => {
-  const draft = await VoucherModel.findOne({
-    _id: voucherId,
-    branchId: ctx.branchId,
-  }).lean();
-  if (!draft) throw voucherNotFound();
+  const draft = await loadVoucher(ctx, voucherId);
   if (draft.status !== "draft") throw notDraft();
+  if (version !== undefined && draft.version !== version) {
+    throw versionConflict();
+  }
 
-  const built = await buildVoucher(ctx.companyId, storedToInput(draft));
-  await commitPosting(ctx, userId, built, draft._id);
+  const built = await buildVoucher(ctx, storedToInput(draft));
+  await commitPosting(ctx, userId, built, { id: draft._id, version });
   return getVoucher(ctx, draft._id);
+};
+
+const updateDraft = async (
+  ctx: BranchContext,
+  userId: string,
+  draftId: Types.ObjectId,
+  input: VoucherInput & { version: number },
+) => {
+  await assertPermission(userId, ctx.branchId, "voucher.create");
+  if (input.post) await assertPermission(userId, ctx.branchId, "voucher.post");
+
+  const built = await buildVoucher(ctx, input);
+  if (input.post) {
+    await commitPosting(ctx, userId, built, {
+      id: draftId,
+      version: input.version,
+    });
+    return;
+  }
+  const result = await VoucherModel.updateOne(
+    {
+      _id: draftId,
+      branchId: ctx.branchId,
+      status: "draft",
+      version: input.version,
+    },
+    {
+      $set: {
+        ...voucherFields(built),
+        updatedBy: new Types.ObjectId(userId),
+      },
+      $inc: { version: 1 },
+    },
+  );
+  if (result.matchedCount === 0) {
+    const current = await VoucherModel.findById(draftId).select("status").lean();
+    throw current?.status === "draft"
+      ? versionConflict()
+      : notDraft("This voucher is no longer a draft");
+  }
+};
+
+const updatePosted = async (
+  ctx: BranchContext,
+  userId: string,
+  voucher: Awaited<ReturnType<typeof loadVoucher>>,
+  input: VoucherInput & { version: number },
+) => {
+  await assertPermission(userId, ctx.branchId, "voucher.edit");
+
+  const built = await buildVoucher(ctx, input);
+  const year = await findFinancialYearForDate(ctx.companyId, built.date);
+  if (!voucher.financialYearId || key(year.id) !== key(voucher.financialYearId)) {
+    const message =
+      "A posted voucher can't move to another financial year: its number belongs to its year. Cancel it and create a new one.";
+    throw new ApiError(409, "FINANCIAL_YEAR_CHANGE", message, {
+      date: message,
+    });
+  }
+
+  await mongoose.connection.transaction(async (session) => {
+    await assertDateOpen(ctx.companyId, voucher.date, session);
+    if (built.date.getTime() !== voucher.date.getTime()) {
+      await assertDateOpen(ctx.companyId, built.date, session);
+    }
+
+    const current = await VoucherModel.findOne({
+      _id: voucher._id,
+      branchId: ctx.branchId,
+    })
+      .select("status version settledAmount partyId allocations number")
+      .session(session)
+      .lean();
+    if (!current || current.status !== "posted" || !current.number) {
+      throw new ApiError(
+        409,
+        "VOUCHER_NOT_POSTED",
+        "This voucher is no longer posted",
+      );
+    }
+    if (current.version !== input.version) throw versionConflict();
+
+    const settled = current.settledAmount ?? 0;
+    if (settled > 0) {
+      if (built.totals.total < settled) {
+        throw linkedPayments(
+          `Payments of ${formatAmount(settled)} are linked to this invoice, so its total can't go below that`,
+          "lines",
+        );
+      }
+      if (key(current.partyId ?? "") !== key(built.party?.id ?? "")) {
+        throw linkedPayments(
+          "Payments are linked to this invoice. Unlink them before changing the party.",
+          "partyId",
+        );
+      }
+    }
+
+    await assertCreditLimit(ctx.companyId, built, session, voucher._id);
+    await releaseAllocations(current.allocations ?? [], session);
+    await applyAllocations(built.allocations, session);
+
+    await VoucherModel.updateOne(
+      { _id: voucher._id, status: "posted", version: input.version },
+      {
+        $set: {
+          ...voucherFields(built),
+          updatedBy: new Types.ObjectId(userId),
+        },
+        $inc: { version: 1 },
+      },
+      { session },
+    );
+    await replaceLedgerRows(
+      {
+        companyId: ctx.companyId,
+        branchId: ctx.branchId,
+        financialYearId: year.id,
+        voucherId: voucher._id,
+        voucherNumber: current.number,
+        voucherType: voucher.type,
+        date: built.date,
+        narration: built.narration,
+      },
+      built.rows,
+      session,
+    );
+  });
+};
+
+export const updateVoucher = async (
+  ctx: BranchContext,
+  userId: string,
+  voucherId: string,
+  input: VoucherInput,
+) => {
+  const { version } = input;
+  if (version === undefined) {
+    throw invalid({ version: "Send the version of the voucher you loaded" });
+  }
+  const voucher = await loadVoucher(ctx, voucherId);
+  if (input.type !== voucher.type) {
+    throw invalid({ type: "The voucher type can't be changed" });
+  }
+  if (voucher.status === "cancelled") {
+    throw new ApiError(
+      409,
+      "VOUCHER_CANCELLED",
+      "A cancelled voucher can't be edited",
+    );
+  }
+  if (voucher.version !== version) throw versionConflict();
+
+  if (voucher.status === "draft") {
+    await updateDraft(ctx, userId, voucher._id, { ...input, version });
+  } else {
+    await updatePosted(ctx, userId, voucher, { ...input, version });
+  }
+  return getVoucher(ctx, voucher._id);
+};
+
+export const cancelVoucher = async (
+  ctx: BranchContext,
+  userId: string,
+  voucherId: string,
+  { reason, version }: { reason: string; version?: number | undefined },
+) => {
+  const voucher = await loadVoucher(ctx, voucherId);
+  if (voucher.status === "draft") {
+    throw new ApiError(
+      409,
+      "VOUCHER_NOT_POSTED",
+      "A draft can't be cancelled. Delete it instead.",
+    );
+  }
+  if (voucher.status === "cancelled") {
+    throw new ApiError(
+      409,
+      "VOUCHER_ALREADY_CANCELLED",
+      "This voucher is already cancelled",
+    );
+  }
+  if (version !== undefined && voucher.version !== version) {
+    throw versionConflict();
+  }
+
+  await mongoose.connection.transaction(async (session) => {
+    await assertDateOpen(ctx.companyId, voucher.date, session);
+
+    const current = await VoucherModel.findById(voucher._id)
+      .select("status version settledAmount allocations")
+      .session(session)
+      .lean();
+    if (!current || current.status !== "posted") {
+      throw new ApiError(
+        409,
+        "VOUCHER_ALREADY_CANCELLED",
+        "This voucher is already cancelled",
+      );
+    }
+    if (version !== undefined && current.version !== version) {
+      throw versionConflict();
+    }
+
+    if ((current.settledAmount ?? 0) > 0) {
+      const payments = await VoucherModel.find({
+        "allocations.invoiceId": voucher._id,
+        status: "posted",
+      })
+        .select("number")
+        .session(session)
+        .lean();
+      const numbers = payments.map((p) => p.number).join(", ");
+      throw linkedPayments(
+        `Linked to ${numbers}. Remove the invoice from them or cancel them first.`,
+      );
+    }
+
+    await releaseAllocations(current.allocations ?? [], session);
+    await reverseLedgerRows(voucher._id, `Cancelled: ${reason}`, session);
+    await VoucherModel.updateOne(
+      { _id: voucher._id, status: "posted", version: current.version },
+      {
+        $set: {
+          status: "cancelled",
+          cancelReason: reason,
+          cancelledBy: new Types.ObjectId(userId),
+          cancelledAt: new Date(),
+          updatedBy: new Types.ObjectId(userId),
+        },
+        $inc: { version: 1 },
+      },
+      { session },
+    );
+  });
+  return getVoucher(ctx, voucher._id);
+};
+
+export const deleteVoucher = async (ctx: BranchContext, voucherId: string) => {
+  const voucher = await loadVoucher(ctx, voucherId);
+  const message = "Only drafts can be deleted. Cancel a posted voucher instead.";
+  if (voucher.status !== "draft") throw notDraft(message);
+  const result = await VoucherModel.deleteOne({
+    _id: voucher._id,
+    branchId: ctx.branchId,
+    status: "draft",
+  });
+  if (result.deletedCount === 0) throw notDraft(message);
+};
+
+export const copyVoucher = async (
+  ctx: BranchContext,
+  userId: string,
+  voucherId: string,
+  date: Date,
+) => {
+  const voucher = await loadVoucher(ctx, voucherId);
+  return createVoucher(
+    ctx,
+    userId,
+    storedToInput(voucher, { date, keepAllocations: false }),
+  );
+};
+
+export const bulkPostVouchers = async (
+  ctx: BranchContext,
+  userId: string,
+  voucherIds: string[],
+) => {
+  const results = [];
+  for (const voucherId of voucherIds) {
+    try {
+      const voucher = await postVoucher(ctx, userId, voucherId);
+      results.push({ voucherId, ok: true, number: voucher.number, error: null });
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      results.push({
+        voucherId,
+        ok: false,
+        number: null,
+        error: { code: err.code, message: err.message, fields: err.fields },
+      });
+    }
+  }
+  return {
+    posted: results.filter((r) => r.ok).length,
+    failed: results.filter((r) => !r.ok).length,
+    results,
+  };
 };

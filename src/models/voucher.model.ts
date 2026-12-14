@@ -40,6 +40,15 @@ const entrySchema = new Schema(
   { _id: false },
 );
 
+const allocationSchema = new Schema(
+  {
+    invoiceId: { type: Schema.Types.ObjectId, ref: "Voucher", required: true },
+    invoiceNumber: { type: String, required: true },
+    amount: { type: Number, required: true, min: 1 },
+  },
+  { _id: false },
+);
+
 const totalsSchema = new Schema(
   {
     amount: { type: Number, required: true, default: 0 },
@@ -89,11 +98,16 @@ const voucherSchema = new Schema(
     lines: { type: [lineSchema], default: [] },
     entries: { type: [entrySchema], default: [] },
     totals: { type: totalsSchema, required: true },
+    allocations: { type: [allocationSchema], default: [] },
+    settledAmount: { type: Number, required: true, default: 0, min: 0 },
     version: { type: Number, required: true, default: 1 },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     updatedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
     postedBy: { ...objectId, ref: "User" },
     postedAt: { type: Date, default: null },
+    cancelledBy: { ...objectId, ref: "User" },
+    cancelledAt: { type: Date, default: null },
+    cancelReason: { type: String, trim: true, maxlength: 500, default: "" },
   },
   { timestamps: true },
 );
@@ -105,6 +119,7 @@ voucherSchema.index(
 voucherSchema.index({ branchId: 1, date: -1, _id: -1 });
 voucherSchema.index({ branchId: 1, type: 1, status: 1, date: -1 });
 voucherSchema.index({ companyId: 1, partyId: 1, date: -1 });
+voucherSchema.index({ "allocations.invoiceId": 1 });
 
 export type Voucher = InferSchemaType<typeof voucherSchema>;
 

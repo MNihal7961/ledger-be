@@ -9,6 +9,11 @@ const router = Router();
 router.use(authenticate, requireBranchContext);
 
 router.get(
+  "/",
+  requirePermission("voucher.view"),
+  voucherController.listVouchers,
+);
+router.get(
   "/next-number",
   requirePermission("voucher.create"),
   voucherController.previewNumber,
@@ -19,19 +24,44 @@ router.post(
   voucherController.previewVoucher,
 );
 router.post(
+  "/bulk-post",
+  requirePermission("voucher.post"),
+  voucherController.bulkPostVouchers,
+);
+router.post(
   "/",
   requirePermission("voucher.create"),
   voucherController.createVoucher,
+);
+router.get(
+  "/:voucherId",
+  requirePermission("voucher.view"),
+  voucherController.getVoucher,
+);
+router.put(
+  "/:voucherId",
+  requirePermission(["voucher.create", "voucher.edit"]),
+  voucherController.updateVoucher,
+);
+router.delete(
+  "/:voucherId",
+  requirePermission("voucher.delete"),
+  voucherController.deleteVoucher,
 );
 router.post(
   "/:voucherId/post",
   requirePermission("voucher.post"),
   voucherController.postVoucher,
 );
-router.get(
-  "/:voucherId",
-  requirePermission("voucher.view"),
-  voucherController.getVoucher,
+router.post(
+  "/:voucherId/cancel",
+  requirePermission("voucher.cancel"),
+  voucherController.cancelVoucher,
+);
+router.post(
+  "/:voucherId/copy",
+  requirePermission("voucher.create"),
+  voucherController.copyVoucher,
 );
 
 export default router;
