@@ -8,6 +8,7 @@ import {
 import type { Types } from "mongoose";
 import { BranchModel } from "../models/branch.model.ts";
 import { CompanyModel } from "../models/company.model.ts";
+import { FinancialYearModel } from "../models/financialYear.model.ts";
 import { ItemModel } from "../models/item.model.ts";
 import { PartyModel } from "../models/party.model.ts";
 import { PermissionModel } from "../models/permission.model.ts";
@@ -212,6 +213,23 @@ export const seedDemoCompany = async () => {
   }
 
   await ensureCompanyDefaults(company._id);
+
+  const thisYear = new Date().getUTCFullYear();
+  await FinancialYearModel.bulkWrite(
+    [thisYear, thisYear + 1].map((year) => ({
+      updateOne: {
+        filter: { companyId: company._id, code: String(year) },
+        update: {
+          $setOnInsert: {
+            name: `FY ${year}`,
+            startDate: new Date(Date.UTC(year, 0, 1)),
+            endDate: new Date(Date.UTC(year, 11, 31)),
+          },
+        },
+        upsert: true,
+      },
+    })),
+  );
 
   await PartyModel.bulkWrite(
     DEMO_PARTIES.map(({ code, ...party }) => ({
