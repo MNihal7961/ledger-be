@@ -11,6 +11,7 @@ import partyRoutes from "./party.routes.ts";
 import periodRoutes from "./period.routes.ts";
 import permissionRoutes from "./permission.routes.ts";
 import pingRoutes from "./ping.routes.ts";
+import reportRoutes from "./report.routes.ts";
 import roleRoutes from "./role.routes.ts";
 import taxRoutes from "./tax.routes.ts";
 import userRoutes from "./user.routes.ts";
@@ -34,5 +35,6 @@ router.use("/periods", periodRoutes);
 router.use("/vouchers", voucherRoutes);
 router.use("/ledgers", ledgerRoutes);
 router.use("/audit-logs", auditRoutes);
+router.use("/reports", reportRoutes);
 
 export default router;
