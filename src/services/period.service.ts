@@ -138,20 +138,19 @@ const findPeriodProblem = async (
   date: Date,
   session?: ClientSession,
 ) => {
-  const [company, year] = await Promise.all([
-    CompanyModel.findById(companyId)
-      .select("lockDate")
-      .session(session ?? null)
-      .lean(),
-    FinancialYearModel.findOne({
-      companyId,
-      startDate: { $lte: date },
-      endDate: { $gte: date },
-    })
-      .select(FY_FIELDS)
-      .session(session ?? null)
-      .lean(),
-  ]);
+  // Sequential: operations sharing a transaction's session must not run in parallel.
+  const company = await CompanyModel.findById(companyId)
+    .select("lockDate")
+    .session(session ?? null)
+    .lean();
+  const year = await FinancialYearModel.findOne({
+    companyId,
+    startDate: { $lte: date },
+    endDate: { $gte: date },
+  })
+    .select(FY_FIELDS)
+    .session(session ?? null)
+    .lean();
 
   let problem: PeriodProblem | null = null;
   if (company?.lockDate && date <= company.lockDate) {
