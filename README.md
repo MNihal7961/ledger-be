@@ -24,6 +24,7 @@ npm run dev
 - Creating and posting vouchers, posting rules and money maths: [docs/vouchers.md](docs/vouchers.md)
 - Account and party ledgers, opening / running / closing balances: [docs/ledgers.md](docs/ledgers.md)
 - Voucher console: list, edit, cancel, delete, receipt ↔ invoice links: [docs/voucher-console.md](docs/voucher-console.md)
+- Audit trail, voucher history and the audit report: [docs/audit.md](docs/audit.md)
 
 ## Scripts
 
