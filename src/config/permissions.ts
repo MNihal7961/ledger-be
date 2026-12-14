@@ -9,6 +9,7 @@ export const PERMISSIONS = {
   "user.view": "View users",
   "user.manage": "Create and update users and their branch roles",
   "permission.manage": "Manage roles and their permissions",
+  "company.manage": "Create and update companies and branches",
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
