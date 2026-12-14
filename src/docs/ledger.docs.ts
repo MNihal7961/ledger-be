@@ -28,6 +28,13 @@ const parameters = (
     schema: { type: "string", format: "date" },
   },
   {
+    name: "format",
+    in: "query",
+    description:
+      "csv downloads the whole statement (up to 10,000 rows, no paging)",
+    schema: { type: "string", enum: ["json", "csv"], default: "json" },
+  },
+  {
     name: "page",
     in: "query",
     schema: { type: "integer", minimum: 1, default: 1 },
