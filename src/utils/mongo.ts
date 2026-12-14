@@ -6,3 +6,6 @@ export const duplicateKeyFields = (err: unknown): string[] | null => {
   }
   return Object.keys(err.keyPattern ?? {});
 };
+
+export const escapeRegex = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
