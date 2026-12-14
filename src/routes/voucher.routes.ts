@@ -13,5 +13,25 @@ router.get(
   requirePermission("voucher.create"),
   voucherController.previewNumber,
 );
+router.post(
+  "/preview",
+  requirePermission("voucher.create"),
+  voucherController.previewVoucher,
+);
+router.post(
+  "/",
+  requirePermission("voucher.create"),
+  voucherController.createVoucher,
+);
+router.post(
+  "/:voucherId/post",
+  requirePermission("voucher.post"),
+  voucherController.postVoucher,
+);
+router.get(
+  "/:voucherId",
+  requirePermission("voucher.view"),
+  voucherController.getVoucher,
+);
 
 export default router;

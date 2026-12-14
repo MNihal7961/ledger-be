@@ -71,3 +71,31 @@ export const dateOnlySchema = z
     }
     return date;
   });
+
+// Up to 3 decimals, more than 0.
+export const quantitySchema = numberOrString.transform((value, ctx) => {
+  const text = String(value);
+  if (!/^\d{1,9}(\.\d{1,3})?$/.test(text) || Number(text) <= 0) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Enter a quantity above 0 with up to 3 decimals",
+    });
+    return z.NEVER;
+  }
+  return Number(text);
+});
+
+// Like amountSchema but may be negative, e.g. "-0.05" → -5.
+export const signedAmountSchema = numberOrString.transform((value, ctx) => {
+  const text = String(value);
+  const negative = text.startsWith("-");
+  const minor = parseAmount(negative ? text.slice(1) : text);
+  if (minor === null) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Enter an amount with up to 2 decimals",
+    });
+    return z.NEVER;
+  }
+  return negative ? -minor : minor;
+});
