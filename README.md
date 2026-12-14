@@ -21,6 +21,7 @@ npm run dev
 - Accounting masters (accounts, taxes, parties, items, money format): [docs/masters.md](docs/masters.md)
 - Financial years and the lock date: [docs/financial-years.md](docs/financial-years.md)
 - Voucher numbering and its flow diagram: [docs/voucher-numbering.md](docs/voucher-numbering.md)
+- Creating and posting vouchers, posting rules and money maths: [docs/vouchers.md](docs/vouchers.md)
 
 ## Scripts
 
