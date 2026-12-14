@@ -13,3 +13,8 @@ export const formatAmount = (minor: number): string => {
   const abs = Math.abs(minor);
   return `${sign}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 };
+
+export const formatBalance = (minor: number) => ({
+  amount: formatAmount(Math.abs(minor)),
+  side: minor > 0 ? ("Dr" as const) : minor < 0 ? ("Cr" as const) : null,
+});
