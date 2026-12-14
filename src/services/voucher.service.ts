@@ -26,6 +26,7 @@ import type {
   PaymentVoucherInput,
   VoucherInput,
 } from "../validators/voucher.validator.ts";
+import { writeLedgerRows } from "./ledger.service.ts";
 import {
   ensureCounter,
   previewNextNumber,
@@ -571,8 +572,8 @@ const commitPosting = async (
       );
     }
 
-    await LedgerEntryModel.insertMany(
-      built.rows.map((row) => ({
+    await writeLedgerRows(
+      {
         companyId: ctx.companyId,
         branchId: ctx.branchId,
         financialYearId: year.id,
@@ -581,9 +582,9 @@ const commitPosting = async (
         voucherType: built.type,
         date: built.date,
         narration: built.narration,
-        ...row,
-      })),
-      { session },
+      },
+      built.rows,
+      session,
     );
   });
   return voucherId;
