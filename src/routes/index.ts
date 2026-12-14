@@ -5,6 +5,7 @@ import branchRoutes from "./branch.routes.ts";
 import companyRoutes from "./company.routes.ts";
 import financialYearRoutes from "./financialYear.routes.ts";
 import itemRoutes from "./item.routes.ts";
+import ledgerRoutes from "./ledger.routes.ts";
 import partyRoutes from "./party.routes.ts";
 import periodRoutes from "./period.routes.ts";
 import permissionRoutes from "./permission.routes.ts";
@@ -30,5 +31,6 @@ router.use("/taxes", taxRoutes);
 router.use("/financial-years", financialYearRoutes);
 router.use("/periods", periodRoutes);
 router.use("/vouchers", voucherRoutes);
+router.use("/ledgers", ledgerRoutes);
 
 export default router;
