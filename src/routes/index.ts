@@ -3,8 +3,10 @@ import accountRoutes from "./account.routes.ts";
 import authRoutes from "./auth.routes.ts";
 import branchRoutes from "./branch.routes.ts";
 import companyRoutes from "./company.routes.ts";
+import financialYearRoutes from "./financialYear.routes.ts";
 import itemRoutes from "./item.routes.ts";
 import partyRoutes from "./party.routes.ts";
+import periodRoutes from "./period.routes.ts";
 import permissionRoutes from "./permission.routes.ts";
 import pingRoutes from "./ping.routes.ts";
 import roleRoutes from "./role.routes.ts";
@@ -24,5 +26,7 @@ router.use("/accounts", accountRoutes);
 router.use("/parties", partyRoutes);
 router.use("/items", itemRoutes);
 router.use("/taxes", taxRoutes);
+router.use("/financial-years", financialYearRoutes);
+router.use("/periods", periodRoutes);
 
 export default router;
