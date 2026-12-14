@@ -30,6 +30,11 @@ import {
   checkDate,
   findFinancialYearForDate,
 } from "./period.service.ts";
+import {
+  type AuditActor,
+  recordVoucherAudit,
+  type VoucherSnapshotSource,
+} from "./audit.service.ts";
 import { assertPermission } from "./permission.service.ts";
 import type { Totals } from "./posting.service.ts";
 import {
@@ -204,11 +209,26 @@ const explainDraftMiss = async (
     : notDraft("This voucher is no longer a draft");
 };
 
+type PostingOptions = {
+  draft?: { id: Types.ObjectId; version?: number | undefined };
+  before?: VoucherSnapshotSource | null;
+  note?: string;
+};
+
+const afterSnapshot = (
+  built: BuiltVoucher,
+  extra: { number?: string | null; status: string; cancelReason?: string },
+): VoucherSnapshotSource => ({
+  ...voucherFields(built),
+  type: built.type,
+  ...extra,
+});
+
 const commitPosting = async (
   ctx: BranchContext,
-  userId: string,
+  actor: AuditActor,
   built: BuiltVoucher,
-  draft?: { id: Types.ObjectId; version?: number | undefined },
+  { draft, before = null, note = "" }: PostingOptions = {},
 ) => {
   const year = await findFinancialYearForDate(ctx.companyId, built.date);
   const scope: NumberingScope = {
@@ -221,6 +241,7 @@ const commitPosting = async (
   };
   await ensureCounter(scope);
 
+  const userId = new Types.ObjectId(actor.userId);
   const voucherId = draft?.id ?? new Types.ObjectId();
   await mongoose.connection.transaction(async (session) => {
     await assertDateOpen(ctx.companyId, built.date, session);
@@ -232,9 +253,9 @@ const commitPosting = async (
       number,
       status: "posted" as const,
       financialYearId: year.id,
-      postedBy: new Types.ObjectId(userId),
+      postedBy: userId,
       postedAt: new Date(),
-      updatedBy: new Types.ObjectId(userId),
+      updatedBy: userId,
     };
     if (draft) {
       const result = await VoucherModel.updateOne(
@@ -279,6 +300,18 @@ const commitPosting = async (
         narration: built.narration,
       },
       built.rows,
+      session,
+    );
+    await recordVoucherAudit(
+      {
+        action: "voucher.post",
+        actor,
+        ctx,
+        voucherId,
+        before,
+        after: afterSnapshot(built, { number, status: "posted" }),
+        note,
+      },
       session,
     );
   });
@@ -618,28 +651,54 @@ export const previewVoucher = async (
 
 export const createVoucher = async (
   ctx: BranchContext,
-  userId: string,
+  actor: AuditActor,
   input: VoucherInput,
+  note = "",
 ) => {
   const built = await buildVoucher(ctx, input);
   if (input.post) {
-    return getVoucher(ctx, await commitPosting(ctx, userId, built));
+    const voucherId = await commitPosting(ctx, actor, built, {
+      note: note || "Created and posted",
+    });
+    return getVoucher(ctx, voucherId);
   }
-  const draft = await VoucherModel.create({
-    companyId: ctx.companyId,
-    branchId: ctx.branchId,
-    type: built.type,
-    status: "draft",
-    ...voucherFields(built),
-    createdBy: userId,
-    updatedBy: userId,
+
+  const voucherId = new Types.ObjectId();
+  await mongoose.connection.transaction(async (session) => {
+    await VoucherModel.create(
+      [
+        {
+          _id: voucherId,
+          companyId: ctx.companyId,
+          branchId: ctx.branchId,
+          type: built.type,
+          status: "draft",
+          ...voucherFields(built),
+          createdBy: actor.userId,
+          updatedBy: actor.userId,
+        },
+      ],
+      { session },
+    );
+    await recordVoucherAudit(
+      {
+        action: "voucher.create",
+        actor,
+        ctx,
+        voucherId,
+        before: null,
+        after: afterSnapshot(built, { status: "draft" }),
+        note,
+      },
+      session,
+    );
   });
-  return getVoucher(ctx, draft._id);
+  return getVoucher(ctx, voucherId);
 };
 
 export const postVoucher = async (
   ctx: BranchContext,
-  userId: string,
+  actor: AuditActor,
   voucherId: string,
   version?: number,
 ) => {
@@ -650,59 +709,77 @@ export const postVoucher = async (
   }
 
   const built = await buildVoucher(ctx, storedToInput(draft));
-  await commitPosting(ctx, userId, built, { id: draft._id, version });
+  await commitPosting(ctx, actor, built, {
+    draft: { id: draft._id, version },
+    before: draft,
+  });
   return getVoucher(ctx, draft._id);
 };
 
+type LoadedVoucher = Awaited<ReturnType<typeof loadVoucher>>;
+
 const updateDraft = async (
   ctx: BranchContext,
-  userId: string,
-  draftId: Types.ObjectId,
+  actor: AuditActor,
+  voucher: LoadedVoucher,
   input: VoucherInput & { version: number },
 ) => {
-  await assertPermission(userId, ctx.branchId, "voucher.create");
-  if (input.post) await assertPermission(userId, ctx.branchId, "voucher.post");
+  await assertPermission(actor.userId, ctx.branchId, "voucher.create");
+  if (input.post) {
+    await assertPermission(actor.userId, ctx.branchId, "voucher.post");
+  }
 
   const built = await buildVoucher(ctx, input);
   if (input.post) {
-    await commitPosting(ctx, userId, built, {
-      id: draftId,
-      version: input.version,
+    await commitPosting(ctx, actor, built, {
+      draft: { id: voucher._id, version: input.version },
+      before: voucher,
+      note: "Edited and posted",
     });
     return;
   }
-  const result = await VoucherModel.updateOne(
-    {
-      _id: draftId,
-      branchId: ctx.branchId,
-      status: "draft",
-      version: input.version,
-    },
-    {
-      $set: {
-        ...voucherFields(built),
-        updatedBy: new Types.ObjectId(userId),
+
+  await mongoose.connection.transaction(async (session) => {
+    const result = await VoucherModel.updateOne(
+      {
+        _id: voucher._id,
+        branchId: ctx.branchId,
+        status: "draft",
+        version: input.version,
       },
-      $inc: { version: 1 },
-    },
-  );
-  if (result.matchedCount === 0) {
-    const current = await VoucherModel.findById(draftId)
-      .select("status")
-      .lean();
-    throw current?.status === "draft"
-      ? versionConflict()
-      : notDraft("This voucher is no longer a draft");
-  }
+      {
+        $set: {
+          ...voucherFields(built),
+          updatedBy: new Types.ObjectId(actor.userId),
+        },
+        $inc: { version: 1 },
+      },
+      { session },
+    );
+    if (result.matchedCount === 0) {
+      throw await explainDraftMiss(voucher._id, session);
+    }
+    await recordVoucherAudit(
+      {
+        action: "voucher.update",
+        actor,
+        ctx,
+        voucherId: voucher._id,
+        before: voucher,
+        after: afterSnapshot(built, { status: "draft" }),
+      },
+      session,
+    );
+  });
 };
 
 const updatePosted = async (
   ctx: BranchContext,
-  userId: string,
-  voucher: Awaited<ReturnType<typeof loadVoucher>>,
+  actor: AuditActor,
+  voucher: LoadedVoucher,
   input: VoucherInput & { version: number },
 ) => {
-  await assertPermission(userId, ctx.branchId, "voucher.edit");
+  await assertPermission(actor.userId, ctx.branchId, "voucher.edit");
 
   const built = await buildVoucher(ctx, input);
   const year = await findFinancialYearForDate(ctx.companyId, built.date);
@@ -764,7 +841,7 @@ const updatePosted = async (
       {
         $set: {
           ...voucherFields(built),
-          updatedBy: new Types.ObjectId(userId),
+          updatedBy: new Types.ObjectId(actor.userId),
         },
         $inc: { version: 1 },
       },
@@ -784,12 +861,26 @@ const updatePosted = async (
       built.rows,
       session,
     );
+    await recordVoucherAudit(
+      {
+        action: "voucher.update",
+        actor,
+        ctx,
+        voucherId: voucher._id,
+        before: voucher,
+        after: afterSnapshot(built, {
+          number: current.number,
+          status: "posted",
+        }),
+      },
+      session,
+    );
   });
 };
 
 export const updateVoucher = async (
   ctx: BranchContext,
-  userId: string,
+  actor: AuditActor,
   voucherId: string,
   input: VoucherInput,
 ) => {
@@ -811,16 +902,16 @@ export const updateVoucher = async (
   if (voucher.version !== version) throw versionConflict();
 
   if (voucher.status === "draft") {
-    await updateDraft(ctx, userId, voucher._id, { ...input, version });
+    await updateDraft(ctx, actor, voucher, { ...input, version });
   } else {
-    await updatePosted(ctx, userId, voucher, { ...input, version });
+    await updatePosted(ctx, actor, voucher, { ...input, version });
   }
   return getVoucher(ctx, voucher._id);
 };
 
 export const cancelVoucher = async (
   ctx: BranchContext,
-  userId: string,
+  actor: AuditActor,
   voucherId: string,
   { reason, version }: { reason: string; version?: number | undefined },
 ) => {
@@ -857,9 +948,7 @@ export const cancelVoucher = async (
         "This voucher is already cancelled",
       );
     }
-    if (version !== undefined && current.version !== version) {
-      throw versionConflict();
-    }
+    if (current.version !== voucher.version) throw versionConflict();
 
     if ((current.settledAmount ?? 0) > 0) {
       const payments = await VoucherModel.find({
@@ -875,6 +964,7 @@ export const cancelVoucher = async (
       );
     }
 
+    const userId = new Types.ObjectId(actor.userId);
     await releaseAllocations(current.allocations ?? [], session);
     await reverseLedgerRows(voucher._id, `Cancelled: ${reason}`, session);
     await VoucherModel.updateOne(
@@ -883,54 +973,84 @@ export const cancelVoucher = async (
         $set: {
           status: "cancelled",
           cancelReason: reason,
-          cancelledBy: new Types.ObjectId(userId),
+          cancelledBy: userId,
           cancelledAt: new Date(),
-          updatedBy: new Types.ObjectId(userId),
+          updatedBy: userId,
         },
         $inc: { version: 1 },
       },
       { session },
     );
+    await recordVoucherAudit(
+      {
+        action: "voucher.cancel",
+        actor,
+        ctx,
+        voucherId: voucher._id,
+        before: voucher,
+        after: { ...voucher, status: "cancelled", cancelReason: reason },
+        note: reason,
+      },
+      session,
+    );
   });
   return getVoucher(ctx, voucher._id);
 };
 
-export const deleteVoucher = async (ctx: BranchContext, voucherId: string) => {
+export const deleteVoucher = async (
+  ctx: BranchContext,
+  actor: AuditActor,
+  voucherId: string,
+) => {
   const voucher = await loadVoucher(ctx, voucherId);
   const message =
     "Only drafts can be deleted. Cancel a posted voucher instead.";
   if (voucher.status !== "draft") throw notDraft(message);
-  const result = await VoucherModel.deleteOne({
-    _id: voucher._id,
-    branchId: ctx.branchId,
-    status: "draft",
+
+  await mongoose.connection.transaction(async (session) => {
+    const result = await VoucherModel.deleteOne(
+      { _id: voucher._id, branchId: ctx.branchId, status: "draft" },
+      { session },
+    );
+    if (result.deletedCount === 0) throw notDraft(message);
+    await recordVoucherAudit(
+      {
+        action: "voucher.delete",
+        actor,
+        ctx,
+        voucherId: voucher._id,
+        before: voucher,
+        after: null,
+      },
+      session,
+    );
   });
-  if (result.deletedCount === 0) throw notDraft(message);
 };
 
 export const copyVoucher = async (
   ctx: BranchContext,
-  userId: string,
+  actor: AuditActor,
   voucherId: string,
   date: Date,
 ) => {
   const voucher = await loadVoucher(ctx, voucherId);
   return createVoucher(
     ctx,
-    userId,
+    actor,
     storedToInput(voucher, { date, keepAllocations: false }),
+    `Copied from ${voucher.number ?? `a draft ${voucher.type}`}`,
   );
 };
 
 export const bulkPostVouchers = async (
   ctx: BranchContext,
-  userId: string,
+  actor: AuditActor,
   voucherIds: string[],
 ) => {
   const results = [];
   for (const voucherId of voucherIds) {
     try {
-      const voucher = await postVoucher(ctx, userId, voucherId);
+      const voucher = await postVoucher(ctx, actor, voucherId);
       results.push({
         voucherId,
         ok: true,

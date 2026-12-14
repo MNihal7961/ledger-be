@@ -1,4 +1,5 @@
 import { Router } from "express";
+import * as auditController from "../controllers/audit.controller.ts";
 import * as voucherController from "../controllers/voucher.controller.ts";
 import { authenticate } from "../middlewares/auth.middleware.ts";
 import { requireBranchContext } from "../middlewares/branch.middleware.ts";
@@ -37,6 +38,11 @@ router.get(
   "/:voucherId",
   requirePermission("voucher.view"),
   voucherController.getVoucher,
+);
+router.get(
+  "/:voucherId/history",
+  requirePermission("voucher.view"),
+  auditController.getVoucherHistory,
 );
 router.put(
   "/:voucherId",
