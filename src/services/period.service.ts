@@ -205,7 +205,10 @@ export const assertDateOpen = async (
 
 // The financial year a date belongs to, ignoring the lock date and closed years
 // (used to preview voucher numbers).
-export const findFinancialYearForDate = async (companyId: string, date: Date) => {
+export const findFinancialYearForDate = async (
+  companyId: string,
+  date: Date,
+) => {
   const year = await FinancialYearModel.findOne({
     companyId,
     startDate: { $lte: date },
