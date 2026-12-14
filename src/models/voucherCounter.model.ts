@@ -25,4 +25,7 @@ voucherCounterSchema.index(
 
 export type VoucherCounter = InferSchemaType<typeof voucherCounterSchema>;
 
-export const VoucherCounterModel = model("VoucherCounter", voucherCounterSchema);
+export const VoucherCounterModel = model(
+  "VoucherCounter",
+  voucherCounterSchema,
+);
