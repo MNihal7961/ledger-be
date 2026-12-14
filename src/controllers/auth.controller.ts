@@ -47,13 +47,16 @@ export const refresh = async (req: Request, res: Response) => {
 };
 
 export const logout = async (req: Request, res: Response) => {
-  await authService.logout(readRefreshCookie(req));
+  await authService.logout(readRefreshCookie(req), clientInfo(req));
   clearRefreshCookie(res);
   res.json({ message: "Logged out" });
 };
 
 export const logoutAll = async (req: Request, res: Response) => {
-  const { revokedSessions } = await authService.logoutAll(getAuth(req).userId);
+  const { revokedSessions } = await authService.logoutAll(
+    getAuth(req).userId,
+    clientInfo(req),
+  );
   clearRefreshCookie(res);
   res.json({ message: "Logged out of all sessions", revokedSessions });
 };
