@@ -23,6 +23,7 @@ npm run dev
 - Voucher numbering and its flow diagram: [docs/voucher-numbering.md](docs/voucher-numbering.md)
 - Creating and posting vouchers, posting rules and money maths: [docs/vouchers.md](docs/vouchers.md)
 - Account and party ledgers, opening / running / closing balances: [docs/ledgers.md](docs/ledgers.md)
+- Voucher console: list, edit, cancel, delete, receipt ↔ invoice links: [docs/voucher-console.md](docs/voucher-console.md)
 
 ## Scripts
 

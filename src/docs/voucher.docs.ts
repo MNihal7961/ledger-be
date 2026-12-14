@@ -53,6 +53,11 @@ const common: Record<string, OpenAPIV3.SchemaObject> = {
     description:
       "false saves a draft (no number, no ledger rows). true posts at once and also needs voucher.post.",
   },
+  version: {
+    type: "integer",
+    description:
+      "Required on PUT: the version you loaded. A different version means someone else changed the voucher (409 VOUCHER_VERSION_CONFLICT).",
+  },
 };
 
 const itemVoucherInput: OpenAPIV3.SchemaObject = {
@@ -114,6 +119,21 @@ const paymentVoucherInput: OpenAPIV3.SchemaObject = {
       description: "An active cash or bank account",
     },
     amount: { ...amountInput, description: "More than 0" },
+    allocations: {
+      type: "array",
+      maxItems: 100,
+      description:
+        "Links to posted invoices of the same party in this branch (SI for RV, PI for PV). Their sum can't exceed the amount; each can't exceed what is still outstanding on the invoice.",
+      items: {
+        type: "object",
+        required: ["invoiceId", "amount"],
+        additionalProperties: false,
+        properties: {
+          invoiceId: { type: "string" },
+          amount: amountInput,
+        },
+      },
+    },
   },
 };
 
@@ -222,6 +242,43 @@ export const voucherSchemas: Record<string, OpenAPIV3.SchemaObject> = {
           total: amount,
         },
       },
+      allocations: {
+        type: "array",
+        description: "Receipts and payments: the invoices they settle",
+        items: {
+          type: "object",
+          properties: {
+            invoiceId: { type: "string" },
+            invoiceNumber: { type: "string" },
+            amount,
+          },
+        },
+      },
+      settlement: {
+        type: "object",
+        nullable: true,
+        description: "Posted SI / PI only",
+        properties: {
+          paymentStatus: {
+            type: "string",
+            enum: ["unpaid", "partly_paid", "paid"],
+          },
+          settled: amount,
+          outstanding: amount,
+          payments: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "string" },
+                number: { type: "string" },
+                date: { type: "string", format: "date" },
+                amount,
+              },
+            },
+          },
+        },
+      },
       ledger: {
         type: "object",
         description:
@@ -236,6 +293,10 @@ export const voucherSchemas: Record<string, OpenAPIV3.SchemaObject> = {
                 party: namedRef,
                 debit: amount,
                 credit: amount,
+                isReversal: {
+                  type: "boolean",
+                  description: "Written when the voucher was cancelled",
+                },
               },
             },
           },
@@ -243,7 +304,28 @@ export const voucherSchemas: Record<string, OpenAPIV3.SchemaObject> = {
           totalCredit: amount,
         },
       },
-      version: { type: "integer" },
+      cancellation: {
+        type: "object",
+        nullable: true,
+        properties: {
+          reason: { type: "string" },
+          by: {
+            type: "object",
+            nullable: true,
+            properties: { id: { type: "string" }, name: { type: "string" } },
+          },
+          at: { type: "string", format: "date-time" },
+        },
+      },
+      version: {
+        type: "integer",
+        description: "Goes up by 1 on every change; send it back on PUT",
+      },
+      updatedBy: {
+        type: "object",
+        nullable: true,
+        properties: { id: { type: "string" }, name: { type: "string" } },
+      },
       createdBy: {
         type: "object",
         nullable: true,
@@ -364,11 +446,22 @@ const forbidden = (permission: string) =>
   );
 
 const postingConflict = errorResponse(
-  "Codes: PERIOD_LOCKED, NO_FINANCIAL_YEAR, FINANCIAL_YEAR_CLOSED, CREDIT_LIMIT_EXCEEDED, COMPANY_SETUP_INCOMPLETE, VOUCHER_NOT_DRAFT",
+  "Codes: PERIOD_LOCKED, NO_FINANCIAL_YEAR, FINANCIAL_YEAR_CLOSED, CREDIT_LIMIT_EXCEEDED, COMPANY_SETUP_INCOMPLETE, VOUCHER_NOT_DRAFT, VOUCHER_VERSION_CONFLICT, INVOICE_NOT_POSTED, ALLOCATION_EXCEEDS_OUTSTANDING",
   "PERIOD_LOCKED",
   "The books are locked up to 2026-11-30",
   { date: "The books are locked up to 2026-11-30" },
 );
+
+const query = (
+  name: string,
+  schema: OpenAPIV3.SchemaObject,
+  description?: string,
+): OpenAPIV3.ParameterObject => ({
+  name,
+  in: "query",
+  schema,
+  ...(description ? { description } : {}),
+});
 
 const notFound = errorResponse(
   "Not in this branch",
@@ -524,6 +617,140 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
     },
   },
   "/vouchers": {
+    get: {
+      tags,
+      summary: "List vouchers",
+      description:
+        "All vouchers of the selected branch with filters, search and server-side pagination. Newest first by default. Needs voucher.view.",
+      security,
+      parameters: [
+        branchHeader,
+        query("page", { type: "integer", minimum: 1, default: 1 }),
+        query("limit", {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 20,
+        }),
+        query(
+          "type",
+          { type: "string", example: "SI,RV" },
+          "One or more of SI, PI, RV, PV, JV, CN, DN, comma-separated",
+        ),
+        query(
+          "status",
+          { type: "string", example: "posted" },
+          "One or more of draft, posted, cancelled, comma-separated",
+        ),
+        query(
+          "paymentStatus",
+          { type: "string", enum: ["unpaid", "partly_paid", "paid"] },
+          "Posted SI / PI only, e.g. the open invoices of a party for a receipt",
+        ),
+        query("partyId", { type: "string" }),
+        query("createdBy", { type: "string" }, "User id"),
+        query("dateFrom", { type: "string", format: "date" }),
+        query("dateTo", { type: "string", format: "date" }),
+        query("amountMin", { type: "string" }, "Voucher total, e.g. 1000"),
+        query("amountMax", { type: "string" }),
+        query(
+          "search",
+          { type: "string" },
+          "Matches the number, reference, narration or the party's name / code",
+        ),
+        query("sortBy", {
+          type: "string",
+          enum: ["date", "number", "total", "createdAt"],
+          default: "date",
+        }),
+        query("order", {
+          type: "string",
+          enum: ["asc", "desc"],
+          default: "desc",
+        }),
+      ],
+      responses: {
+        200: {
+          description: "OK",
+          content: json(
+            {
+              type: "object",
+              properties: {
+                vouchers: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string" },
+                      number: { type: "string", nullable: true },
+                      type: { type: "string" },
+                      typeName: { type: "string" },
+                      status: { type: "string" },
+                      date: { type: "string", format: "date" },
+                      party: namedRef,
+                      reference: { type: "string" },
+                      narration: { type: "string" },
+                      total: amount,
+                      paymentStatus: { type: "string", nullable: true },
+                      outstanding: { ...amount, nullable: true },
+                      createdBy: {
+                        type: "object",
+                        nullable: true,
+                        properties: {
+                          id: { type: "string" },
+                          name: { type: "string" },
+                        },
+                      },
+                      createdAt: { type: "string", format: "date-time" },
+                      version: { type: "integer" },
+                    },
+                  },
+                },
+                pagination: {
+                  type: "object",
+                  properties: {
+                    page: { type: "integer" },
+                    limit: { type: "integer" },
+                    total: { type: "integer" },
+                    totalPages: { type: "integer" },
+                  },
+                },
+              },
+            },
+            {
+              vouchers: [
+                {
+                  id: "…",
+                  number: "DXB-SI-2026-00001",
+                  type: "SI",
+                  typeName: "Sales Invoice",
+                  status: "posted",
+                  date: "2026-12-14",
+                  party: { id: "…", code: "C001", name: "Al Noor Trading" },
+                  reference: "PO-1001",
+                  narration: "",
+                  total: "1566.83",
+                  paymentStatus: "partly_paid",
+                  outstanding: "566.83",
+                  createdBy: { id: "…", name: "Demo Accountant" },
+                  createdAt: "2026-12-14T09:30:00.000Z",
+                  version: 1,
+                },
+              ],
+              pagination: { page: 1, limit: 20, total: 1, totalPages: 1 },
+            },
+          ),
+        },
+        400: errorResponse(
+          "Codes: VALIDATION_ERROR, BRANCH_REQUIRED, INVALID_BRANCH_ID",
+          "VALIDATION_ERROR",
+          "Request validation failed",
+          { dateTo: "To date must be on or after the from date" },
+        ),
+        401: unauthorized,
+        403: forbidden("voucher.view"),
+      },
+    },
     post: {
       tags,
       summary: "Create a voucher (draft or posted)",
@@ -555,6 +782,17 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
         "Re-checks the draft against the current masters, the period and the credit limit, then numbers it and writes its ledger rows in one transaction. Needs voucher.post.",
       security,
       parameters: [branchHeader, voucherIdParam],
+      requestBody: {
+        required: false,
+        content: json(
+          {
+            type: "object",
+            additionalProperties: false,
+            properties: { version: { type: "integer" } },
+          },
+          { version: 1 },
+        ),
+      },
       responses: {
         200: {
           description: "OK",
@@ -584,6 +822,224 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
         401: unauthorized,
         403: forbidden("voucher.view"),
         404: notFound,
+      },
+    },
+    put: {
+      tags,
+      summary: "Edit a voucher",
+      description:
+        "Same body as create, plus the `version` you loaded; the type can't change. A **draft** needs voucher.create (and voucher.post with post:true). A **posted** voucher needs voucher.edit: in one transaction its old ledger rows are replaced, its number is kept and its version goes up by 1. Both the old and the new date must be after the lock date and in the same financial year. An invoice with linked payments can't drop below the amount paid or change party. Cancelled vouchers can't be edited.",
+      security,
+      parameters: [branchHeader, voucherIdParam],
+      requestBody: {
+        required: true,
+        content: json(ref("VoucherInput"), { ...workedExample, version: 1 }),
+      },
+      responses: {
+        200: {
+          description: "OK",
+          content: json(ref("Voucher"), { ...postedExample, version: 2 }),
+        },
+        400: validationError,
+        401: unauthorized,
+        403: forbidden("voucher.edit"),
+        404: notFound,
+        409: errorResponse(
+          "Codes: VOUCHER_VERSION_CONFLICT, VOUCHER_CANCELLED, VOUCHER_NOT_POSTED, FINANCIAL_YEAR_CHANGE, VOUCHER_HAS_LINKED_PAYMENTS, PERIOD_LOCKED, FINANCIAL_YEAR_CLOSED, CREDIT_LIMIT_EXCEEDED, INVOICE_NOT_POSTED, ALLOCATION_EXCEEDS_OUTSTANDING",
+          "VOUCHER_VERSION_CONFLICT",
+          "This voucher was changed by someone else. Reload it and try again.",
+          { version: "Out of date" },
+        ),
+      },
+    },
+    delete: {
+      tags,
+      summary: "Delete a draft",
+      description:
+        "Drafts only; a posted voucher is cancelled instead. Needs voucher.delete.",
+      security,
+      parameters: [branchHeader, voucherIdParam],
+      responses: {
+        204: { description: "Deleted" },
+        400: validationError,
+        401: unauthorized,
+        403: forbidden("voucher.delete"),
+        404: notFound,
+        409: errorResponse(
+          "Not a draft",
+          "VOUCHER_NOT_DRAFT",
+          "Only drafts can be deleted. Cancel a posted voucher instead.",
+        ),
+      },
+    },
+  },
+  "/vouchers/{voucherId}/cancel": {
+    post: {
+      tags,
+      summary: "Cancel a posted voucher",
+      description:
+        "Needs a reason. In one transaction: adds a reversing ledger row for every row (the originals stay), releases the invoices a receipt or payment settled, and marks the voucher cancelled. The number stays used. Refused when the voucher date is locked, and for an invoice that still has payments linked to it. Needs voucher.cancel.",
+      security,
+      parameters: [branchHeader, voucherIdParam],
+      requestBody: {
+        required: true,
+        content: json(
+          {
+            type: "object",
+            required: ["reason"],
+            additionalProperties: false,
+            properties: {
+              reason: { type: "string", minLength: 3, maxLength: 500 },
+              version: { type: "integer" },
+            },
+          },
+          { reason: "Raised against the wrong customer", version: 1 },
+        ),
+      },
+      responses: {
+        200: { description: "OK", content: json(ref("Voucher")) },
+        400: errorResponse(
+          "Codes: VALIDATION_ERROR",
+          "VALIDATION_ERROR",
+          "Request validation failed",
+          { reason: "Reason is required" },
+        ),
+        401: unauthorized,
+        403: forbidden("voucher.cancel"),
+        404: notFound,
+        409: errorResponse(
+          "Codes: VOUCHER_HAS_LINKED_PAYMENTS, VOUCHER_NOT_POSTED, VOUCHER_ALREADY_CANCELLED, VOUCHER_VERSION_CONFLICT, PERIOD_LOCKED, FINANCIAL_YEAR_CLOSED",
+          "VOUCHER_HAS_LINKED_PAYMENTS",
+          "Linked to DXB-RV-2026-00001. Remove the invoice from them or cancel them first.",
+          {
+            status:
+              "Linked to DXB-RV-2026-00001. Remove the invoice from them or cancel them first.",
+          },
+        ),
+      },
+    },
+  },
+  "/vouchers/{voucherId}/copy": {
+    post: {
+      tags,
+      summary: "Copy as a new draft",
+      description:
+        "Creates a draft with the same party, lines or entries, dated `date` (default today). Receipt / payment links to invoices are not copied. The masters are checked again. Needs voucher.create.",
+      security,
+      parameters: [branchHeader, voucherIdParam],
+      requestBody: {
+        required: false,
+        content: json(
+          {
+            type: "object",
+            additionalProperties: false,
+            properties: { date: { type: "string", format: "date" } },
+          },
+          { date: "2026-12-15" },
+        ),
+      },
+      responses: {
+        201: { description: "Created", content: json(ref("Voucher")) },
+        400: validationError,
+        401: unauthorized,
+        403: forbidden("voucher.create"),
+        404: notFound,
+      },
+    },
+  },
+  "/vouchers/bulk-post": {
+    post: {
+      tags,
+      summary: "Post several drafts",
+      description:
+        "Posts up to 50 drafts one by one, each in its own transaction, so one failure doesn't stop the others. Returns a result per voucher. Needs voucher.post.",
+      security,
+      parameters: [branchHeader],
+      requestBody: {
+        required: true,
+        content: json(
+          {
+            type: "object",
+            required: ["voucherIds"],
+            additionalProperties: false,
+            properties: {
+              voucherIds: {
+                type: "array",
+                minItems: 1,
+                maxItems: 50,
+                items: { type: "string" },
+              },
+            },
+          },
+          { voucherIds: ["…", "…"] },
+        ),
+      },
+      responses: {
+        200: {
+          description: "OK",
+          content: json(
+            {
+              type: "object",
+              properties: {
+                posted: { type: "integer" },
+                failed: { type: "integer" },
+                results: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      voucherId: { type: "string" },
+                      ok: { type: "boolean" },
+                      number: { type: "string", nullable: true },
+                      error: {
+                        type: "object",
+                        nullable: true,
+                        properties: {
+                          code: { type: "string" },
+                          message: { type: "string" },
+                          fields: {
+                            type: "object",
+                            additionalProperties: { type: "string" },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            {
+              posted: 1,
+              failed: 1,
+              results: [
+                {
+                  voucherId: "…",
+                  ok: true,
+                  number: "DXB-SI-2026-00002",
+                  error: null,
+                },
+                {
+                  voucherId: "…",
+                  ok: false,
+                  number: null,
+                  error: {
+                    code: "PERIOD_LOCKED",
+                    message: "The books are locked up to 2026-11-30",
+                    fields: { date: "The books are locked up to 2026-11-30" },
+                  },
+                },
+              ],
+            },
+          ),
+        },
+        400: errorResponse(
+          "Codes: VALIDATION_ERROR",
+          "VALIDATION_ERROR",
+          "Request validation failed",
+          { voucherIds: "Post at most 50 vouchers at a time" },
+        ),
+        401: unauthorized,
+        403: forbidden("voucher.post"),
       },
     },
   },

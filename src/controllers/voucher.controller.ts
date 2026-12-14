@@ -4,11 +4,22 @@ import { getBranchContext } from "../middlewares/branch.middleware.ts";
 import * as numberingService from "../services/numbering.service.ts";
 import { assertPermission } from "../services/permission.service.ts";
 import * as voucherService from "../services/voucher.service.ts";
+import * as voucherListService from "../services/voucherList.service.ts";
 import {
+  bulkPostSchema,
+  cancelVoucherSchema,
+  copyVoucherSchema,
+  listVouchersQuerySchema,
+  postVoucherSchema,
   previewNumberQuerySchema,
   voucherIdParamSchema,
   voucherInputSchema,
 } from "../validators/voucher.validator.ts";
+
+export const listVouchers = async (req: Request, res: Response) => {
+  const query = listVouchersQuerySchema.parse(req.query);
+  res.json(await voucherListService.listVouchers(getBranchContext(req), query));
+};
 
 export const previewNumber = async (req: Request, res: Response) => {
   const { type, date } = previewNumberQuerySchema.parse(req.query);
@@ -30,18 +41,78 @@ export const createVoucher = async (req: Request, res: Response) => {
   res.status(201).json(await voucherService.createVoucher(ctx, userId, input));
 };
 
+export const getVoucher = async (req: Request, res: Response) => {
+  const { voucherId } = voucherIdParamSchema.parse(req.params);
+  res.json(await voucherService.getVoucher(getBranchContext(req), voucherId));
+};
+
+export const updateVoucher = async (req: Request, res: Response) => {
+  const { voucherId } = voucherIdParamSchema.parse(req.params);
+  const input = voucherInputSchema.parse(req.body);
+  res.json(
+    await voucherService.updateVoucher(
+      getBranchContext(req),
+      getAuth(req).userId,
+      voucherId,
+      input,
+    ),
+  );
+};
+
 export const postVoucher = async (req: Request, res: Response) => {
   const { voucherId } = voucherIdParamSchema.parse(req.params);
+  const { version } = postVoucherSchema.parse(req.body ?? {});
   res.json(
     await voucherService.postVoucher(
       getBranchContext(req),
       getAuth(req).userId,
       voucherId,
+      version,
     ),
   );
 };
 
-export const getVoucher = async (req: Request, res: Response) => {
+export const cancelVoucher = async (req: Request, res: Response) => {
   const { voucherId } = voucherIdParamSchema.parse(req.params);
-  res.json(await voucherService.getVoucher(getBranchContext(req), voucherId));
+  const body = cancelVoucherSchema.parse(req.body);
+  res.json(
+    await voucherService.cancelVoucher(
+      getBranchContext(req),
+      getAuth(req).userId,
+      voucherId,
+      body,
+    ),
+  );
+};
+
+export const deleteVoucher = async (req: Request, res: Response) => {
+  const { voucherId } = voucherIdParamSchema.parse(req.params);
+  await voucherService.deleteVoucher(getBranchContext(req), voucherId);
+  res.status(204).end();
+};
+
+export const copyVoucher = async (req: Request, res: Response) => {
+  const { voucherId } = voucherIdParamSchema.parse(req.params);
+  const { date } = copyVoucherSchema.parse(req.body ?? {});
+  res
+    .status(201)
+    .json(
+      await voucherService.copyVoucher(
+        getBranchContext(req),
+        getAuth(req).userId,
+        voucherId,
+        date,
+      ),
+    );
+};
+
+export const bulkPostVouchers = async (req: Request, res: Response) => {
+  const { voucherIds } = bulkPostSchema.parse(req.body);
+  res.json(
+    await voucherService.bulkPostVouchers(
+      getBranchContext(req),
+      getAuth(req).userId,
+      voucherIds,
+    ),
+  );
 };

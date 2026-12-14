@@ -9,7 +9,11 @@ export const getAccountLedger = async (req: Request, res: Response) => {
   const { accountId } = accountIdParamSchema.parse(req.params);
   const query = ledgerQuerySchema.parse(req.query);
   res.json(
-    await ledgerService.getAccountLedger(getBranchContext(req), accountId, query),
+    await ledgerService.getAccountLedger(
+      getBranchContext(req),
+      accountId,
+      query,
+    ),
   );
 };
 
