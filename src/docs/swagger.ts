@@ -1,0 +1,44 @@
+import type { OpenAPIV3 } from "openapi-types";
+import { authPaths, authSchemas } from "./auth.docs.ts";
+import { pingDocs } from "./ping.docs.ts";
+import { rolePaths, roleSchemas } from "./role.docs.ts";
+
+export const swaggerSpec: OpenAPIV3.Document = {
+  openapi: "3.0.3",
+  info: {
+    title: "Ledger API",
+    version: "1.0.0",
+  },
+  servers: [{ url: "/api" }],
+  paths: {
+    ...pingDocs,
+    ...authPaths,
+    ...rolePaths,
+  },
+  components: {
+    securitySchemes: {
+      bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+      refreshCookie: { type: "apiKey", in: "cookie", name: "refreshToken" },
+    },
+    schemas: {
+      Error: {
+        type: "object",
+        properties: {
+          error: {
+            type: "object",
+            properties: {
+              code: { type: "string", example: "AUTH_INVALID_CREDENTIALS" },
+              message: { type: "string", example: "Invalid email or password" },
+              fields: {
+                type: "object",
+                additionalProperties: { type: "string" },
+              },
+            },
+          },
+        },
+      },
+      ...authSchemas,
+      ...roleSchemas,
+    },
+  },
+};

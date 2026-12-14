@@ -1,0 +1,50 @@
+import mongoose from "mongoose";
+import { z } from "zod";
+import { connectDB } from "../config/db.ts";
+import {
+  seedAdmin,
+  seedPermissionsAndRoles,
+} from "../services/seed.service.ts";
+import { logger } from "../utils/logger.ts";
+import { emailSchema, passwordSchema } from "../validators/auth.validator.ts";
+
+const seedEnv = z
+  .object({
+    SEED_ADMIN_NAME: z.string().trim().min(1).max(100).default("Administrator"),
+    SEED_ADMIN_EMAIL: emailSchema,
+    SEED_ADMIN_PASSWORD: passwordSchema,
+  })
+  .safeParse(process.env);
+
+if (!seedEnv.success) {
+  for (const issue of seedEnv.error.issues)
+    logger.error(`${issue.path.join(".")}: ${issue.message}`);
+  process.exit(1);
+}
+
+try {
+  await connectDB();
+  await seedPermissionsAndRoles();
+  logger.info("Permissions and default roles are up to date");
+
+  const admin = await seedAdmin({
+    name: seedEnv.data.SEED_ADMIN_NAME,
+    email: seedEnv.data.SEED_ADMIN_EMAIL,
+    password: seedEnv.data.SEED_ADMIN_PASSWORD,
+  });
+  logger.info(
+    admin.userCreated
+      ? `Admin user created: ${seedEnv.data.SEED_ADMIN_EMAIL}`
+      : `Admin user already exists, password left unchanged: ${seedEnv.data.SEED_ADMIN_EMAIL}`,
+  );
+  if (!admin.hasGlobalAdminRole) {
+    logger.warn(
+      "This user already has a different or inactive global role; it was not changed",
+    );
+  }
+} catch (err) {
+  logger.error("Seed failed:", err);
+  process.exitCode = 1;
+} finally {
+  await mongoose.disconnect();
+}
