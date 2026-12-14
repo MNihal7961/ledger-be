@@ -1,15 +1,13 @@
 import type { ClientSession, Types } from "mongoose";
 import { AccountModel } from "../models/account.model.ts";
-import {
-  type AuditAction,
-  AuditLogModel,
-} from "../models/auditLog.model.ts";
+import { type AuditAction, AuditLogModel } from "../models/auditLog.model.ts";
 import { BranchModel } from "../models/branch.model.ts";
 import { PartyModel } from "../models/party.model.ts";
 import { UserModel } from "../models/user.model.ts";
 import { VoucherModel } from "../models/voucher.model.ts";
 import type { BranchContext } from "../types/express.d.ts";
 import { ApiError } from "../utils/ApiError.ts";
+import { toCsv } from "../utils/csv.ts";
 import { formatDateOnly } from "../utils/date.ts";
 import { logger } from "../utils/logger.ts";
 import { formatAmount } from "../utils/money.ts";
@@ -82,7 +80,9 @@ const snapshotVoucher = async (
 
   const [parties, accounts] = await Promise.all([
     partyIds.length
-      ? PartyModel.find({ _id: { $in: partyIds } }).select("code name").lean()
+      ? PartyModel.find({ _id: { $in: partyIds } })
+          .select("code name")
+          .lean()
       : [],
     accountIds.length
       ? AccountModel.find({ _id: { $in: accountIds } })
@@ -136,13 +136,11 @@ const snapshotVoucher = async (
   };
 };
 
-const flatten = (
-  value: unknown,
-  path: string,
-  out: Map<string, unknown>,
-) => {
+const flatten = (value: unknown, path: string, out: Map<string, unknown>) => {
   if (Array.isArray(value)) {
-    value.forEach((item, i) => flatten(item, path ? `${path}.${i}` : `${i}`, out));
+    value.forEach((item, i) =>
+      flatten(item, path ? `${path}.${i}` : `${i}`, out),
+    );
   } else if (value !== null && typeof value === "object") {
     for (const [field, item] of Object.entries(value)) {
       flatten(item, path ? `${path}.${field}` : field, out);
@@ -152,7 +150,10 @@ const flatten = (
   }
 };
 
-export const diffSnapshots = (before: Snapshot | null, after: Snapshot | null) => {
+export const diffSnapshots = (
+  before: Snapshot | null,
+  after: Snapshot | null,
+) => {
   if (!before || !after) return [];
   const from = new Map<string, unknown>();
   const to = new Map<string, unknown>();
@@ -193,8 +194,7 @@ export const recordVoucherAudit = async (
     after ? snapshotVoucher(after) : null,
   ]);
   const current = after ?? before;
-  const entityLabel =
-    current?.number ?? `Draft ${current?.type ?? ""}`.trim();
+  const entityLabel = current?.number ?? `Draft ${current?.type ?? ""}`.trim();
 
   await AuditLogModel.create(
     [
@@ -369,7 +369,11 @@ const buildFilter = (query: AuditFilters) => {
   }
   if (query.search) {
     const pattern = new RegExp(escapeRegex(query.search), "i");
-    filter.$or = [{ entityLabel: pattern }, { email: pattern }, { note: pattern }];
+    filter.$or = [
+      { entityLabel: pattern },
+      { email: pattern },
+      { note: pattern },
+    ];
   }
   return filter;
 };
@@ -393,12 +397,6 @@ export const listAuditLogs = async (query: ListAuditLogsQuery) => {
 
 export const EXPORT_LIMIT = 10_000;
 
-const csvCell = (value: unknown) => {
-  let text = value == null ? "" : String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-};
-
 export const exportAuditLogsCsv = async (query: AuditFilters) => {
   const rows = await AuditLogModel.find(buildFilter(query))
     .select("-before -after")
@@ -407,19 +405,19 @@ export const exportAuditLogsCsv = async (query: AuditFilters) => {
     .lean();
   const logs = await describeRows(rows as AuditRow[], false);
 
-  const header = [
-    "Time (UTC)",
-    "Action",
-    "User",
-    "Email",
-    "Branch",
-    "Entity",
-    "Note",
-    "IP address",
-    "Changes",
-  ];
-  const lines = logs.map((log) =>
+  return toCsv(
     [
+      "Time (UTC)",
+      "Action",
+      "User",
+      "Email",
+      "Branch",
+      "Entity",
+      "Note",
+      "IP address",
+      "Changes",
+    ],
+    logs.map((log) => [
       log.at.toISOString(),
       log.action,
       log.user?.name ?? "",
@@ -431,9 +429,6 @@ export const exportAuditLogsCsv = async (query: AuditFilters) => {
       log.changes
         .map((c) => `${c.path}: ${c.from ?? "—"} → ${c.to ?? "—"}`)
         .join("; "),
-    ]
-      .map(csvCell)
-      .join(","),
+    ]),
   );
-  return `﻿${[header.join(","), ...lines].join("\r\n")}\r\n`;
 };

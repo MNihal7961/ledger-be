@@ -30,6 +30,8 @@ ledgerEntrySchema.index({ voucherId: 1 });
 ledgerEntrySchema.index({ branchId: 1, accountId: 1, date: 1, _id: 1 });
 ledgerEntrySchema.index({ branchId: 1, partyId: 1, date: 1, _id: 1 });
 ledgerEntrySchema.index({ companyId: 1, accountId: 1, date: 1 });
+ledgerEntrySchema.index({ branchId: 1, date: 1, voucherNumber: 1 });
+ledgerEntrySchema.index({ companyId: 1, date: 1, voucherNumber: 1 });
 ledgerEntrySchema.index({ companyId: 1, partyId: 1, accountId: 1 });
 
 export type LedgerEntry = InferSchemaType<typeof ledgerEntrySchema>;

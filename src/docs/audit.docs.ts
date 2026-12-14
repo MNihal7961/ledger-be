@@ -22,7 +22,11 @@ const filters: OpenAPIV3.ParameterObject[] = [
     `One or more of ${AUDIT_ACTIONS.join(", ")}, comma-separated`,
   ),
   query("entityType", { type: "string", enum: ["voucher", "user"] }),
-  query("entityId", { type: "string" }, "e.g. a voucher id, including deleted drafts"),
+  query(
+    "entityId",
+    { type: "string" },
+    "e.g. a voucher id, including deleted drafts",
+  ),
   query("userId", { type: "string" }, "Who did it"),
   query("companyId", { type: "string" }),
   query("branchId", { type: "string" }),
@@ -119,7 +123,11 @@ const historyExample = {
       id: "…",
       at: "2026-12-15T09:12:03.000Z",
       action: "voucher.post",
-      user: { id: "…", name: "Demo Accountant", email: "accountant@ledger.com" },
+      user: {
+        id: "…",
+        name: "Demo Accountant",
+        email: "accountant@ledger.com",
+      },
       email: null,
       branch: { id: "…", code: "DXB", name: "Dubai" },
       entity: { type: "voucher", id: "…", label: "DXB-SI-2026-00001" },
@@ -134,7 +142,11 @@ const historyExample = {
       id: "…",
       at: "2026-12-15T10:40:51.000Z",
       action: "voucher.update",
-      user: { id: "…", name: "Demo Accountant", email: "accountant@ledger.com" },
+      user: {
+        id: "…",
+        name: "Demo Accountant",
+        email: "accountant@ledger.com",
+      },
       email: null,
       branch: { id: "…", code: "DXB", name: "Dubai" },
       entity: { type: "voucher", id: "…", label: "DXB-SI-2026-00001" },
@@ -230,7 +242,12 @@ export const auditPaths: OpenAPIV3.PathsObject = {
       parameters: [
         ...filters,
         query("page", { type: "integer", minimum: 1, default: 1 }),
-        query("limit", { type: "integer", minimum: 1, maximum: 100, default: 20 }),
+        query("limit", {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 20,
+        }),
       ],
       responses: {
         200: {
