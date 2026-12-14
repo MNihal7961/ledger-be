@@ -10,6 +10,8 @@ export const PERMISSIONS = {
   "user.manage": "Create and update users and their branch roles",
   "permission.manage": "Manage roles and their permissions",
   "company.manage": "Create and update companies and branches",
+  "master.view": "View accounts, parties, items and taxes",
+  "master.manage": "Create and update accounts, parties, items and taxes",
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -44,14 +46,16 @@ export const DEFAULT_ROLES: Record<
       "voucher.cancel",
       "voucher.delete",
       "report.view",
+      "master.view",
+      "master.manage",
     ],
   },
   Clerk: {
     description: "Creates draft vouchers",
-    permissions: ["voucher.view", "voucher.create"],
+    permissions: ["voucher.view", "voucher.create", "master.view"],
   },
   Viewer: {
     description: "Read-only access to vouchers and reports",
-    permissions: ["voucher.view", "report.view"],
+    permissions: ["voucher.view", "report.view", "master.view"],
   },
 };
