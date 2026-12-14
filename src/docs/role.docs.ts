@@ -66,6 +66,8 @@ export const rolePaths: OpenAPIV3.PathsObject = {
     get: {
       tags: ["Roles & permissions"],
       summary: "Roles with their permission keys (rows of the tick grid)",
+      description:
+        "Needs permission.manage or user.manage (to pick roles when assigning them).",
       security: [{ bearerAuth: [] }],
       responses: {
         200: {
