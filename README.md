@@ -22,6 +22,7 @@ npm run dev
 - Financial years and the lock date: [docs/financial-years.md](docs/financial-years.md)
 - Voucher numbering and its flow diagram: [docs/voucher-numbering.md](docs/voucher-numbering.md)
 - Creating and posting vouchers, posting rules and money maths: [docs/vouchers.md](docs/vouchers.md)
+- Account and party ledgers, opening / running / closing balances: [docs/ledgers.md](docs/ledgers.md)
 
 ## Scripts
 
