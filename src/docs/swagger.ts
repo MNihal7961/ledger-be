@@ -4,6 +4,7 @@ import { companyPaths, companySchemas } from "./company.docs.ts";
 import { masterPathsDocs, masterSchemas } from "./master.docs.ts";
 import { periodPaths, periodSchemas } from "./period.docs.ts";
 import { pingDocs } from "./ping.docs.ts";
+import { voucherPaths } from "./voucher.docs.ts";
 import { rolePaths, roleSchemas } from "./role.docs.ts";
 import { userPaths, userSchemas } from "./user.docs.ts";
 
@@ -22,6 +23,7 @@ export const swaggerSpec: OpenAPIV3.Document = {
     ...userPaths,
     ...masterPathsDocs,
     ...periodPaths,
+    ...voucherPaths,
   },
   components: {
     securitySchemes: {
