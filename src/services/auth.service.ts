@@ -20,6 +20,7 @@ import type {
   ChangePasswordInput,
   LoginInput,
 } from "../validators/auth.validator.ts";
+import { recordAuthEvent } from "./audit.service.ts";
 import { getRoleAssignments } from "./permission.service.ts";
 import { toPublicUser } from "./user.service.ts";
 
@@ -69,11 +70,27 @@ export const login = async (
     ? await verifyPassword(password, user.passwordHash)
     : await verifyAgainstDummy(password);
   if (!user || !passwordMatches) {
+    await recordAuthEvent({
+      action: "auth.login_failed",
+      userId: user?._id ?? null,
+      email,
+      note: user ? "Wrong password" : "Unknown email",
+      client,
+    });
     throw new ApiError(
       401,
       "AUTH_INVALID_CREDENTIALS",
       "Invalid email or password",
     );
+  }
+  if (user.status !== "active") {
+    await recordAuthEvent({
+      action: "auth.login_failed",
+      userId: user._id,
+      email,
+      note: `Account ${user.status}`,
+      client,
+    });
   }
   assertUserActive(user.status);
 
@@ -92,6 +109,12 @@ export const login = async (
     lastUsedAt: now,
   });
   await UserModel.updateOne({ _id: user._id }, { $set: { lastLoginAt: now } });
+  await recordAuthEvent({
+    action: "auth.login",
+    userId: user._id,
+    email: user.email,
+    client,
+  });
 
   return {
     accessToken: signAccessToken({
@@ -207,25 +230,47 @@ export const refresh = async (presentedToken: string | undefined) => {
   };
 };
 
-export const logout = async (presentedToken: string | undefined) => {
+const recordLogout = async (
+  userId: Types.ObjectId | string,
+  client: ClientInfo,
+  note = "",
+) => {
+  const user = await UserModel.findById(userId).select("email").lean();
+  await recordAuthEvent({
+    action: "auth.logout",
+    userId,
+    email: user?.email ?? "",
+    note,
+    client,
+  });
+};
+
+export const logout = async (
+  presentedToken: string | undefined,
+  client: ClientInfo,
+) => {
   const parsed = presentedToken ? parseRefreshToken(presentedToken) : null;
   if (!presentedToken || !parsed) return;
 
-  await RefreshSessionModel.updateOne(
+  const session = await RefreshSessionModel.findOneAndUpdate(
     {
       _id: parsed.sessionId,
       tokenHash: hashToken(presentedToken),
       revokedAt: null,
     },
     { $set: { revokedAt: new Date(), revokedReason: "logout" } },
-  );
+  )
+    .select("userId")
+    .lean();
+  if (session) await recordLogout(session.userId, client);
 };
 
-export const logoutAll = async (userId: string) => {
+export const logoutAll = async (userId: string, client: ClientInfo) => {
   const result = await RefreshSessionModel.updateMany(
     { userId, revokedAt: null },
     { $set: { revokedAt: new Date(), revokedReason: "logout_all" } },
   );
+  await recordLogout(userId, client, "All sessions");
   return { revokedSessions: result.modifiedCount };
 };
 
