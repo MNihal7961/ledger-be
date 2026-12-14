@@ -1,20 +1,20 @@
-import type { OpenAPIV3 } from 'openapi-types';
+import type { OpenAPIV3 } from "openapi-types";
 
 export const pingDocs: OpenAPIV3.PathsObject = {
-  '/ping': {
+  "/ping": {
     get: {
-      tags: ['Health'],
-      summary: 'Health check',
+      tags: ["Health"],
+      summary: "Health check",
       responses: {
         200: {
-          description: 'Server is up',
+          description: "Server is up",
           content: {
-            'application/json': {
+            "application/json": {
               schema: {
-                type: 'object',
+                type: "object",
                 properties: {
-                  message: { type: 'string', example: 'pong' },
-                  timestamp: { type: 'string', format: 'date-time' },
+                  message: { type: "string", example: "pong" },
+                  timestamp: { type: "string", format: "date-time" },
                 },
               },
             },
