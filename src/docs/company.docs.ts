@@ -52,6 +52,12 @@ export const companySchemas: Record<string, OpenAPIV3.SchemaObject> = {
       phone: { type: "string" },
       email: { type: "string" },
       isActive: { type: "boolean" },
+      lockDate: {
+        type: "string",
+        format: "date",
+        nullable: true,
+        description: "Set through PUT /periods/lock-date",
+      },
       createdAt: { type: "string", format: "date-time" },
       updatedAt: { type: "string", format: "date-time" },
     },
