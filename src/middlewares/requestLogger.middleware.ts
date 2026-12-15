@@ -6,7 +6,7 @@ export const requestLogger = morgan<Request, Response>(
   ":remote-addr :method :url :status :res[content-length] - :response-time ms",
   {
     stream: { write: (line) => logger.http(line.trim()) },
-    // Swagger UI loads several static files per page view; log the page, not its assets.
+    // Log the Swagger page, not each of its static files
     skip: (req) => /^\/api-docs\/.+/.test(req.originalUrl),
   },
 );
