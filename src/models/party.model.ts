@@ -3,8 +3,6 @@ import { type InferSchemaType, Schema, model } from "mongoose";
 export const PARTY_TYPES = ["customer", "supplier"] as const;
 export type PartyType = (typeof PARTY_TYPES)[number];
 
-// Parties are sub-ledgers of the Customers / Suppliers control accounts: their ledger rows
-// post to that account with this party's id.
 const partySchema = new Schema(
   {
     companyId: {
@@ -27,7 +25,6 @@ const partySchema = new Schema(
     address: { type: String, trim: true, maxlength: 300, default: "" },
     trn: { type: String, trim: true, maxlength: 30, default: "" },
     currency: { type: String, uppercase: true, minlength: 3, maxlength: 3 },
-    // Minor units; null = no limit.
     creditLimit: { type: Number, min: 0, default: null },
     isActive: { type: Boolean, required: true, default: true },
   },

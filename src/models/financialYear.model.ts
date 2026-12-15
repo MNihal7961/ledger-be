@@ -8,7 +8,6 @@ const financialYearSchema = new Schema(
       required: true,
       immutable: true,
     },
-    // Goes into voucher numbers: DXB-SI-2026-00001.
     code: { type: String, required: true, trim: true, immutable: true },
     name: { type: String, required: true, trim: true, maxlength: 50 },
     startDate: { type: Date, required: true, immutable: true },

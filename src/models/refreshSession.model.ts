@@ -13,7 +13,6 @@ const refreshSessionSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     tokenHash: { type: String, required: true, unique: true },
-    // Hash of the token this one replaced; lets a concurrent refresh be told apart from reuse.
     previousTokenHash: { type: String, default: null },
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date, default: null },

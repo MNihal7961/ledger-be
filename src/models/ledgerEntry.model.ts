@@ -1,8 +1,6 @@
 import { type InferSchemaType, Schema, model } from "mongoose";
 import { VOUCHER_TYPE_CODES } from "../config/voucherTypes.ts";
 
-// One debit or credit row of a posted voucher, in minor units. Written only by
-// ledger.service, in the same transaction as the voucher; there is no API to edit rows.
 const ledgerEntrySchema = new Schema(
   {
     companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },

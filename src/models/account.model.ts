@@ -9,7 +9,6 @@ export const ACCOUNT_GROUPS = [
 ] as const;
 export type AccountGroup = (typeof ACCOUNT_GROUPS)[number];
 
-// Seeded accounts the posting rules look up by key, so renaming them is safe.
 export const SYSTEM_ACCOUNT_KEYS = [
   "CASH",
   "BANK",

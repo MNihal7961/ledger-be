@@ -1,8 +1,6 @@
 import { type InferSchemaType, Schema, model } from "mongoose";
 import { VOUCHER_TYPE_CODES } from "../config/voucherTypes.ts";
 
-// One counter per company + branch + voucher type + financial year. `seq` is the last
-// number handed out; it only moves inside the transaction that saves the voucher.
 const voucherCounterSchema = new Schema(
   {
     companyId: { type: Schema.Types.ObjectId, ref: "Company", required: true },
