@@ -108,6 +108,70 @@ describe("Clerk", () => {
     );
     assert.equal((await clerk.get("/reports/trial-balance")).status, 403);
   });
+
+  // AI-REVIEW #1: the first Clerk role had voucher.edit, which edits posted vouchers
+  test("can edit their own draft but not a posted voucher", async () => {
+    const clerk = await app.as("clerk@ledger.com", app.branchIds.DXB);
+    const draft = await clerk.post(
+      "/vouchers",
+      workedExampleInvoice(masters, { post: false }),
+    );
+    const editedDraft = await clerk.put(
+      `/vouchers/${draft.body.id}`,
+      workedExampleInvoice(masters, {
+        post: false,
+        version: draft.body.version,
+        narration: "fixed a typo",
+      }),
+    );
+    assert.equal(editedDraft.status, 200, JSON.stringify(editedDraft.body));
+
+    const posted = await newInvoice(adminDxb);
+    const editPosted = await clerk.put(
+      `/vouchers/${posted.id}`,
+      workedExampleInvoice(masters, { version: posted.version, narration: "changed" }),
+    );
+    assert.equal(editPosted.status, 403);
+    const reread = await adminDxb.get(`/vouchers/${posted.id}`);
+    assert.equal(reread.body.version, posted.version);
+  });
+});
+
+// AI-REVIEW #2: a role in one branch must not reach company-wide settings
+describe("Admin of one branch only", () => {
+  test("can work in that branch but can't change what a role may do", async () => {
+    const admin = await app.as(ADMIN_EMAIL, null);
+    const roles = await admin.get("/roles");
+    const adminRole = roles.body.roles.find((role: any) => role.name === "Admin");
+    const viewerRole = roles.body.roles.find((role: any) => role.name === "Viewer");
+
+    const user = await admin.post("/users", {
+      name: "Dubai Admin",
+      email: "dubai.admin@test.local",
+      password: "Test-password-123",
+    });
+    const userId = user.body.id ?? user.body.user?.id;
+    const assigned = await admin.put(`/users/${userId}/roles`, {
+      assignments: [{ branchId: app.branchIds.DXB, roleId: adminRole.id }],
+    });
+    assert.equal(assigned.status, 200, JSON.stringify(assigned.body));
+
+    const branchAdmin = await app.as("dubai.admin@test.local", app.branchIds.DXB);
+    assert.equal(
+      (await branchAdmin.post("/vouchers", workedExampleInvoice(masters))).status,
+      201,
+    );
+
+    const escalate = await branchAdmin.put(`/roles/${viewerRole.id}/permissions`, {
+      permissions: [...viewerRole.permissions, "voucher.create", "voucher.post"],
+    });
+    assert.equal(escalate.status, 403);
+    const after = await admin.get("/roles");
+    assert.deepEqual(
+      after.body.roles.find((role: any) => role.name === "Viewer").permissions,
+      viewerRole.permissions,
+    );
+  });
 });
 
 describe("Viewer", () => {
