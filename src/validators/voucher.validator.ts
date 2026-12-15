@@ -4,6 +4,8 @@ import { VOUCHER_STATUSES } from "../models/voucher.model.ts";
 import { todayUtc } from "../utils/date.ts";
 import {
   amountSchema,
+  booleanQuery,
+  rateSchema,
   csvOf,
   dateOnlySchema,
   objectIdSchema,
@@ -53,6 +55,7 @@ const itemVoucher = <T extends "SI" | "PI" | "CN" | "DN">(type: T) =>
       type: z.literal(type),
       ...common,
       partyId: objectIdSchema("party"),
+      exchangeRate: rateSchema.optional(),
       lines: z.array(lineSchema).min(1, "Add at least one line").max(200),
       roundOff: signedAmountSchema
         .refine(
@@ -80,6 +83,7 @@ const paymentVoucher = <T extends "RV" | "PV">(type: T) =>
       ...common,
       partyId: objectIdSchema("party"),
       cashBankAccountId: objectIdSchema("account"),
+      exchangeRate: rateSchema.optional(),
       amount: amountSchema.refine(
         (value) => value > 0,
         "Amount must be more than 0",
@@ -158,6 +162,7 @@ export const listVouchersQuerySchema = paginationSchema
       .optional(),
     partyId: objectIdSchema("party").optional(),
     createdBy: objectIdSchema("user").optional(),
+    awaitingApproval: booleanQuery.optional(),
     dateFrom: dateOnlySchema.optional(),
     dateTo: dateOnlySchema.optional(),
     amountMin: amountSchema.optional(),
