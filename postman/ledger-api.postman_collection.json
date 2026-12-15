@@ -1,0 +1,2809 @@
+{
+  "info": {
+    "name": "Ledger API",
+    "description": "Mini Accounting & Voucher System API. Generated from the OpenAPI spec (/api-docs.json).\n\n1. Set baseUrl (local: http://localhost:4000/api).\n2. Set email and password, then run Auth → Log in: the access token is saved for you.\n3. Set branchId to a branch id from GET /auth/me (branch routes need the X-Branch-Id header).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api"
+    },
+    {
+      "key": "email",
+      "value": "admin@ledger.com"
+    },
+    {
+      "key": "password",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "branchId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ping",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ping"
+              ]
+            },
+            "description": "Health check",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Log in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Log in\n\nReturns a short-lived access token and sets the refresh token in an HttpOnly `refreshToken` cookie (path `/api/auth`). The refresh token is never in the response body.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// keeps the access token for every other request",
+                  "const body = pm.response.json();",
+                  "if (body.accessToken) pm.collectionVariables.set('accessToken', body.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get a new access token",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "description": "Get a new access token\n\nUses the `refreshToken` cookie. Rotates it: the response sets a new cookie and the old token stops working. Presenting an already-rotated token revokes the whole session.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log out of this session",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Log out of this session\n\nRevokes the session of the `refreshToken` cookie and clears the cookie. Succeeds even without a cookie.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Log out of every session",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout-all"
+              ]
+            },
+            "description": "Log out of every session"
+          }
+        },
+        {
+          "name": "Current user with roles and permissions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Current user with roles and permissions"
+          }
+        },
+        {
+          "name": "Change password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "change-password"
+              ]
+            },
+            "description": "Change password\n\nRevokes every session of the user, including this one, and clears the cookie: log in again with the new password. New password: 8+ characters with a lowercase and uppercase letter, a number and a special character.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"Admin@123\",\n  \"newPassword\": \"N3w-Passw0rd!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Roles & permissions",
+      "item": [
+        {
+          "name": "Permission catalog (columns of the tick grid)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "permissions"
+              ]
+            },
+            "description": "Permission catalog (columns of the tick grid)"
+          }
+        },
+        {
+          "name": "Roles with their permission keys (rows of the tick grid)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "roles"
+              ]
+            },
+            "description": "Roles with their permission keys (rows of the tick grid)\n\nNeeds permission.manage or user.manage (to pick roles when assigning them)."
+          }
+        },
+        {
+          "name": "Replace a role's permissions",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/roles/:roleId/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "roles",
+                ":roleId",
+                "permissions"
+              ],
+              "variable": [
+                {
+                  "key": "roleId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Replace a role's permissions\n\nSends the full list of ticked permission keys for the role. Takes effect on the next request of every user with this role. The Admin role cannot be edited.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permissions\": [\n    \"voucher.view\",\n    \"voucher.create\",\n    \"report.view\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Companies & branches",
+      "item": [
+        {
+          "name": "List companies",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ]
+            },
+            "description": "List companies"
+          }
+        },
+        {
+          "name": "Create a company",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies"
+              ]
+            },
+            "description": "Create a company",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Demo Trading LLC\",\n  \"code\": \"DEMO\",\n  \"baseCurrency\": \"AED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a company",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/:companyId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                ":companyId"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a company"
+          }
+        },
+        {
+          "name": "Update a company",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/:companyId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                ":companyId"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Update a company\n\nSend only the fields to change. `code` and `baseCurrency` cannot change. `isActive: false` blocks access to all its branches.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trn\": \"100123456700003\",\n  \"makerChecker\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List a company's branches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/companies/:companyId/branches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                ":companyId",
+                "branches"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "List a company's branches"
+          }
+        },
+        {
+          "name": "Create a branch",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/companies/:companyId/branches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "companies",
+                ":companyId",
+                "branches"
+              ],
+              "variable": [
+                {
+                  "key": "companyId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Create a branch",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Dubai\",\n  \"code\": \"DXB\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Branches the current user can switch to",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/branches/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "branches",
+                "mine"
+              ]
+            },
+            "description": "Branches the current user can switch to\n\nFor the branch switcher: each active branch the user has a role in (every active branch for a global role), with the roles and permissions that apply there. Send the chosen `id` as the `X-Branch-Id` header."
+          }
+        },
+        {
+          "name": "Get a branch",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/branches/:branchId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "branches",
+                ":branchId"
+              ],
+              "variable": [
+                {
+                  "key": "branchId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a branch"
+          }
+        },
+        {
+          "name": "Update a branch",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/branches/:branchId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "branches",
+                ":branchId"
+              ],
+              "variable": [
+                {
+                  "key": "branchId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Update a branch\n\nSend only the fields to change. `code` cannot change. `isActive: false` blocks access to the branch.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+971 4 000 0000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "List users with their roles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Matches name or email"
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "List users with their roles\n\nNeeds user.view or user.manage. Server-side pagination."
+          }
+        },
+        {
+          "name": "Create a user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "description": "Create a user\n\nNeeds user.manage. The user has no roles until you set them with PUT /users/{userId}/roles.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sara\",\n  \"email\": \"sara@ledger.com\",\n  \"password\": \"Welcome@123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a user with their roles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/:userId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                ":userId"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a user with their roles"
+          }
+        },
+        {
+          "name": "Update a user",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/:userId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                ":userId"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Update a user\n\nNeeds user.manage. Send only the fields to change. Setting status to inactive or suspended logs the user out everywhere. You can't change your own status.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"suspended\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Replace a user's roles",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/:userId/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                ":userId",
+                "roles"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Replace a user's roles\n\nNeeds user.manage. Sends the full list: at most one role per branch and one global role (`branchId: null`, applies in every branch). An empty list removes all roles. You can't change your own roles, or assign a role with permissions you don't have.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignments\": [\n    {\n      \"branchId\": \"<DXB branch id>\",\n      \"roleId\": \"<Accountant role id>\"\n    },\n    {\n      \"branchId\": \"<AUH branch id>\",\n      \"roleId\": \"<Viewer role id>\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Masters",
+      "item": [
+        {
+          "name": "List accounts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts"
+              ],
+              "query": [
+                {
+                  "key": "group",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "isCashBank",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Matches code or name"
+                }
+              ]
+            },
+            "description": "List accounts"
+          }
+        },
+        {
+          "name": "Create a account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts"
+              ]
+            },
+            "description": "Create a account",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"1020\",\n  \"name\": \"Bank - Emirates NBD\",\n  \"group\": \"asset\",\n  \"isCashBank\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a account",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/:accountId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                ":accountId"
+              ],
+              "variable": [
+                {
+                  "key": "accountId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a account"
+          }
+        },
+        {
+          "name": "Update a account",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/accounts/:accountId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                ":accountId"
+              ],
+              "variable": [
+                {
+                  "key": "accountId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Update a account\n\nSend only the fields to change. `code` can't change. System accounts can be renamed but keep their group, cash/bank flag and active status (`400 ACCOUNT_SYSTEM_LOCKED`). Duplicate name: `409 ACCOUNT_NAME_TAKEN`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Petty Cash\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List taxes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/taxes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "taxes"
+              ],
+              "query": [
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "List taxes"
+          }
+        },
+        {
+          "name": "Create a tax",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/taxes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "taxes"
+              ]
+            },
+            "description": "Create a tax",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"VAT15\",\n  \"name\": \"VAT 15%\",\n  \"rate\": 15\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a tax",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/taxes/:taxId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "taxes",
+                ":taxId"
+              ],
+              "variable": [
+                {
+                  "key": "taxId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a tax"
+          }
+        },
+        {
+          "name": "Update a tax",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/taxes/:taxId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "taxes",
+                ":taxId"
+              ],
+              "variable": [
+                {
+                  "key": "taxId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Update a tax\n\nSend only the fields to change. `code` and `rate` can't change: create a new tax for a new rate. Deactivating a tax that active items use: `409 TAX_IN_USE`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List parties",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/parties",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "parties"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Matches code, name or email"
+                }
+              ]
+            },
+            "description": "List parties"
+          }
+        },
+        {
+          "name": "Create a party",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/parties",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "parties"
+              ]
+            },
+            "description": "Create a party",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"customer\",\n  \"code\": \"C003\",\n  \"name\": \"Marina Stores\",\n  \"creditLimit\": \"25000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a party",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/parties/:partyId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "parties",
+                ":partyId"
+              ],
+              "variable": [
+                {
+                  "key": "partyId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a party"
+          }
+        },
+        {
+          "name": "Update a party",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/parties/:partyId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "parties",
+                ":partyId"
+              ],
+              "variable": [
+                {
+                  "key": "partyId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Update a party\n\nSend only the fields to change. `type`, `code` and `currency` can't change.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"creditLimit\": \"30000.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List items",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "items"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Matches code or name"
+                }
+              ]
+            },
+            "description": "List items"
+          }
+        },
+        {
+          "name": "Create a item",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/items",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "items"
+              ]
+            },
+            "description": "Create a item",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"ITEM-D\",\n  \"name\": \"Item D\",\n  \"price\": \"45.00\",\n  \"taxId\": \"<VAT5 tax id>\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a item",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/items/:itemId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "items",
+                ":itemId"
+              ],
+              "variable": [
+                {
+                  "key": "itemId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a item"
+          }
+        },
+        {
+          "name": "Update a item",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/items/:itemId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "items",
+                ":itemId"
+              ],
+              "variable": [
+                {
+                  "key": "itemId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Update a item\n\nSend only the fields to change. `code` can't change. An unknown or inactive tax: `400` on `fields.taxId`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": \"130.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Financial years & lock date",
+      "item": [
+        {
+          "name": "List financial years (newest first)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/financial-years",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "financial-years"
+              ]
+            },
+            "description": "List financial years (newest first)"
+          }
+        },
+        {
+          "name": "Create a financial year",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/financial-years",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "financial-years"
+              ]
+            },
+            "description": "Create a financial year\n\nYears of one company can't overlap. At most 18 months long. Dates can't change afterwards.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"2028\",\n  \"startDate\": \"2028-01-01\",\n  \"endDate\": \"2028-12-31\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get a financial year",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/financial-years/:financialYearId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "financial-years",
+                ":financialYearId"
+              ],
+              "variable": [
+                {
+                  "key": "financialYearId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a financial year"
+          }
+        },
+        {
+          "name": "Rename, close or reopen a financial year",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/financial-years/:financialYearId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "financial-years",
+                ":financialYearId"
+              ],
+              "variable": [
+                {
+                  "key": "financialYearId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Rename, close or reopen a financial year\n\nNo voucher can be posted or edited in a closed year.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isClosed\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get the company's lock date",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/periods/lock-date",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "periods",
+                "lock-date"
+              ]
+            },
+            "description": "Get the company's lock date"
+          }
+        },
+        {
+          "name": "Set or clear the lock date",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/periods/lock-date",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "periods",
+                "lock-date"
+              ]
+            },
+            "description": "Set or clear the lock date\n\nVouchers dated on or before the lock date can't be posted, edited or cancelled. `null` removes the lock. Can't be in the future.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lockDate\": \"2026-03-31\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Can a voucher dated this day be posted or edited?",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/periods/check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "periods",
+                "check"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "2026-01-01",
+                  "disabled": false,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Can a voucher dated this day be posted or edited?\n\nFor the voucher form. Needs period.view or voucher.create. `reason`: PERIOD_LOCKED, NO_FINANCIAL_YEAR, FINANCIAL_YEAR_CLOSED or null."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vouchers",
+      "item": [
+        {
+          "name": "Preview the next voucher number",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/next-number",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                "next-number"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "date",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Voucher date; picks the financial year. Default today."
+                }
+              ]
+            },
+            "description": "Preview the next voucher number\n\nFor the new-voucher form. Reads only: it never uses a number, so opening or abandoning a form leaves no gap. The real number is assigned when the voucher is saved and can differ if someone else saves first. Needs voucher.create."
+          }
+        },
+        {
+          "name": "Calculate a voucher without saving it",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                "preview"
+              ]
+            },
+            "description": "Calculate a voucher without saving it\n\nRuns the same checks and maths as saving and returns the voucher, its ledger rows, the number it would get, whether its date can be posted and the customer's credit limit position. Saves nothing and uses no number. Needs voucher.create.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SI\",\n  \"date\": \"2026-12-14\",\n  \"partyId\": \"<Al Noor Trading id>\",\n  \"reference\": \"PO-1001\",\n  \"lines\": [\n    {\n      \"itemId\": \"<Item A id>\",\n      \"qty\": \"10\",\n      \"rate\": \"125.50\",\n      \"discountPercent\": \"5\"\n    },\n    {\n      \"itemId\": \"<Item B id>\",\n      \"qty\": \"3\",\n      \"rate\": \"99.99\"\n    }\n  ],\n  \"post\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List vouchers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "type",
+                  "value": "SI,RV",
+                  "disabled": true,
+                  "description": "One or more of SI, PI, RV, PV, JV, CN, DN, comma-separated"
+                },
+                {
+                  "key": "status",
+                  "value": "posted",
+                  "disabled": true,
+                  "description": "One or more of draft, posted, cancelled, comma-separated"
+                },
+                {
+                  "key": "paymentStatus",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Posted SI / PI only, e.g. the open invoices of a party for a receipt"
+                },
+                {
+                  "key": "partyId",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "createdBy",
+                  "value": "",
+                  "disabled": true,
+                  "description": "User id"
+                },
+                {
+                  "key": "awaitingApproval",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Drafts that someone else created and last edited, i.e. the ones you may post under maker-checker"
+                },
+                {
+                  "key": "dateFrom",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "dateTo",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "amountMin",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Voucher total, e.g. 1000"
+                },
+                {
+                  "key": "amountMax",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Matches the number, reference, narration or the party's name / code"
+                },
+                {
+                  "key": "sortBy",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "order",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "List vouchers\n\nAll vouchers of the selected branch with filters, search and server-side pagination. Newest first by default. Needs voucher.view."
+          }
+        },
+        {
+          "name": "Create a voucher (draft or posted)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers"
+              ]
+            },
+            "description": "Create a voucher (draft or posted)\n\npost:false saves a draft: no number, no ledger rows. post:true (also needs voucher.post) checks the period and the customer's credit limit, takes the next number and writes the voucher and its ledger rows in one transaction: if anything fails nothing is saved and the number is not used. Totals, numbers, company and branch are set by the server. When the company has maker-checker on, post:true is refused with MAKER_CHECKER_DRAFT_REQUIRED: save a draft and another user posts it. Needs voucher.create.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SI\",\n  \"date\": \"2026-12-14\",\n  \"partyId\": \"<Al Noor Trading id>\",\n  \"reference\": \"PO-1001\",\n  \"lines\": [\n    {\n      \"itemId\": \"<Item A id>\",\n      \"qty\": \"10\",\n      \"rate\": \"125.50\",\n      \"discountPercent\": \"5\"\n    },\n    {\n      \"itemId\": \"<Item B id>\",\n      \"qty\": \"3\",\n      \"rate\": \"99.99\"\n    }\n  ],\n  \"post\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Post a draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:voucherId/post",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":voucherId",
+                "post"
+              ],
+              "variable": [
+                {
+                  "key": "voucherId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Post a draft\n\nRe-checks the draft against the current masters, the period and the credit limit, then numbers it and writes its ledger rows in one transaction. When the company has maker-checker on, the user who created or last edited the draft can't post it (SELF_APPROVAL_NOT_ALLOWED). Needs voucher.post.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Print a voucher as PDF",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:voucherId/pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":voucherId",
+                "pdf"
+              ],
+              "query": [
+                {
+                  "key": "download",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Send as an attachment instead of inline"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "voucherId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Print a voucher as PDF\n\nAn A4 PDF with the company and branch header, the party, the lines / entries / invoices, the totals (and base-currency total for foreign vouchers), narration and signature lines. Drafts and cancelled vouchers carry a DRAFT / CANCELLED stamp. Shown inline; add `download=true` to download it. Needs voucher.view."
+          }
+        },
+        {
+          "name": "Get a voucher with its ledger rows",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:voucherId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":voucherId"
+              ],
+              "variable": [
+                {
+                  "key": "voucherId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Get a voucher with its ledger rows\n\nOnly vouchers of the selected branch. Needs voucher.view."
+          }
+        },
+        {
+          "name": "Edit a voucher",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:voucherId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":voucherId"
+              ],
+              "variable": [
+                {
+                  "key": "voucherId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Edit a voucher\n\nSame body as create, plus the `version` you loaded; the type can't change. A **draft** needs voucher.create (and voucher.post with post:true). A **posted** voucher needs voucher.edit: in one transaction its old ledger rows are replaced, its number is kept and its version goes up by 1. Both the old and the new date must be after the lock date and in the same financial year. An invoice with linked payments can't drop below the amount paid, change party or change exchange rate. Under maker-checker, post:true on a draft is refused (MAKER_CHECKER_DRAFT_REQUIRED). Cancelled vouchers can't be edited.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SI\",\n  \"date\": \"2026-12-14\",\n  \"partyId\": \"<Al Noor Trading id>\",\n  \"reference\": \"PO-1001\",\n  \"lines\": [\n    {\n      \"itemId\": \"<Item A id>\",\n      \"qty\": \"10\",\n      \"rate\": \"125.50\",\n      \"discountPercent\": \"5\"\n    },\n    {\n      \"itemId\": \"<Item B id>\",\n      \"qty\": \"3\",\n      \"rate\": \"99.99\"\n    }\n  ],\n  \"post\": true,\n  \"version\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete a draft",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:voucherId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":voucherId"
+              ],
+              "variable": [
+                {
+                  "key": "voucherId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Delete a draft\n\nDrafts only; a posted voucher is cancelled instead. Needs voucher.delete."
+          }
+        },
+        {
+          "name": "Cancel a posted voucher",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:voucherId/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":voucherId",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "voucherId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Cancel a posted voucher\n\nNeeds a reason. In one transaction: adds a reversing ledger row for every row (the originals stay), releases the invoices a receipt or payment settled, and marks the voucher cancelled. The number stays used. Refused when the voucher date is locked, and for an invoice that still has payments linked to it. Needs voucher.cancel.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Raised against the wrong customer\",\n  \"version\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Copy as a new draft",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:voucherId/copy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":voucherId",
+                "copy"
+              ],
+              "variable": [
+                {
+                  "key": "voucherId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Copy as a new draft\n\nCreates a draft with the same party, lines or entries, dated `date` (default today). Receipt / payment links to invoices are not copied. The masters are checked again. Needs voucher.create.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-12-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Post several drafts",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/bulk-post",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                "bulk-post"
+              ]
+            },
+            "description": "Post several drafts\n\nPosts up to 50 drafts one by one, each in its own transaction, so one failure doesn't stop the others. Returns a result per voucher. Under maker-checker, your own drafts fail with SELF_APPROVAL_NOT_ALLOWED. Needs voucher.post.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"voucherIds\": [\n    \"…\",\n    \"…\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Voucher history (audit trail)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/vouchers/:voucherId/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vouchers",
+                ":voucherId",
+                "history"
+              ],
+              "variable": [
+                {
+                  "key": "voucherId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Voucher history (audit trail)\n\nEvery create, edit, post and cancel of the voucher, oldest first: who, when, from which IP, what changed (old → new per field) and the full before / after. Needs voucher.view."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ledgers",
+      "item": [
+        {
+          "name": "Account ledger",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ledgers/accounts/:accountId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ledgers",
+                "accounts",
+                ":accountId"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true,
+                  "description": "First date (YYYY-MM-DD). Rows before it make up the opening balance. Default: from the first row."
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Last date (YYYY-MM-DD). Default: no end."
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "disabled": true,
+                  "description": "csv downloads the whole statement (up to 10,000 rows, no paging)"
+                },
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": [
+                {
+                  "key": "accountId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Account ledger\n\nLedger rows of one account in the selected branch, oldest first, with the opening balance before `from`, a running balance on every row and the closing balance at `to`. Balances are debit − credit, shown as an amount and a Dr / Cr side. On the Customers and Suppliers accounts each row also names its party. Needs report.view."
+          }
+        },
+        {
+          "name": "Customer / supplier ledger",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ledgers/parties/:partyId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ledgers",
+                "parties",
+                ":partyId"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true,
+                  "description": "First date (YYYY-MM-DD). Rows before it make up the opening balance. Default: from the first row."
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Last date (YYYY-MM-DD). Default: no end."
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "disabled": true,
+                  "description": "csv downloads the whole statement (up to 10,000 rows, no paging)"
+                },
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": [
+                {
+                  "key": "partyId",
+                  "value": "",
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Customer / supplier ledger\n\nEvery ledger row of one customer or supplier in the selected branch: invoices, notes, receipts, payments and journal rows. Same balances as the account ledger. For a customer a Dr balance is owed to us; for a supplier a Cr balance is what we owe. Balances are in the base currency; for a foreign-currency party each row also carries the foreign amount and `foreignClosing` gives the balance in the party's currency. Needs report.view."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Audit",
+      "item": [
+        {
+          "name": "Audit report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/audit-logs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "audit-logs"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "voucher.cancel,voucher.update",
+                  "disabled": true,
+                  "description": "One or more of voucher.create, voucher.update, voucher.post, voucher.cancel, voucher.delete, auth.login, auth.login_failed, auth.logout, comma-separated"
+                },
+                {
+                  "key": "entityType",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "entityId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "e.g. a voucher id, including deleted drafts"
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Who did it"
+                },
+                {
+                  "key": "companyId",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "branchId",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "dateFrom",
+                  "value": "",
+                  "disabled": true,
+                  "description": "UTC day, inclusive"
+                },
+                {
+                  "key": "dateTo",
+                  "value": "",
+                  "disabled": true,
+                  "description": "UTC day, inclusive"
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Matches the voucher number, the email or the note (cancel reason, failure reason)"
+                },
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Audit report\n\nAll audit entries, newest first, with filters and server-side paging: voucher actions plus logins, failed logins and logouts. Entries can't be edited or deleted; there is no API for it. Needs audit.view (Admin)."
+          }
+        },
+        {
+          "name": "Export the audit report as CSV",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/audit-logs/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "audit-logs",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "voucher.cancel,voucher.update",
+                  "disabled": true,
+                  "description": "One or more of voucher.create, voucher.update, voucher.post, voucher.cancel, voucher.delete, auth.login, auth.login_failed, auth.logout, comma-separated"
+                },
+                {
+                  "key": "entityType",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "entityId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "e.g. a voucher id, including deleted drafts"
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Who did it"
+                },
+                {
+                  "key": "companyId",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "branchId",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "dateFrom",
+                  "value": "",
+                  "disabled": true,
+                  "description": "UTC day, inclusive"
+                },
+                {
+                  "key": "dateTo",
+                  "value": "",
+                  "disabled": true,
+                  "description": "UTC day, inclusive"
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Matches the voucher number, the email or the note (cancel reason, failure reason)"
+                }
+              ]
+            },
+            "description": "Export the audit report as CSV\n\nSame filters as the report, newest first, up to 10,000 rows. UTF-8 with BOM so Excel opens it correctly. Needs audit.view."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "item": [
+        {
+          "name": "Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reports/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "dashboard"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "",
+                  "disabled": true,
+                  "description": "branch: the selected branch. company: every branch of its company, with a figure per branch (byBranch) and the combined total; needs report.view on a company-wide role (Admin)."
+                },
+                {
+                  "key": "asOf",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default today"
+                }
+              ]
+            },
+            "description": "Dashboard\n\nEverything the home dashboard shows, in one request: financial-year-to-date income, expenses and net profit; cash and bank, receivables and payables at `asOf`; the last 12 months of income, expenses, cash in, cash out and month-end cash balance; receivables and payables by age; the top 5 customers by amount billed this financial year (invoices less credit notes, incl. VAT); voucher counts by status this financial year. Cancelled vouchers net out. Net figures keep their sign. Needs report.view."
+          }
+        },
+        {
+          "name": "Trial Balance",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reports/trial-balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "trial-balance"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "",
+                  "disabled": true,
+                  "description": "branch: the selected branch. company: every branch of its company, with a figure per branch (byBranch) and the combined total; needs report.view on a company-wide role (Admin)."
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "disabled": true,
+                  "description": "csv downloads the report (UTF-8, opens in Excel)"
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Start of the movement columns. Default: from the first entry (opening 0)."
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default today"
+                }
+              ]
+            },
+            "description": "Trial Balance\n\nEvery account with activity: opening balance (before `from`), debits and credits from `from` to `to`, and the closing balance in a debit or credit column. Total debit = total credit (`balanced`). Needs report.view."
+          }
+        },
+        {
+          "name": "Profit and Loss",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reports/profit-and-loss",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "profit-and-loss"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "",
+                  "disabled": true,
+                  "description": "branch: the selected branch. company: every branch of its company, with a figure per branch (byBranch) and the combined total; needs report.view on a company-wide role (Admin)."
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "disabled": true,
+                  "description": "csv downloads the report (UTF-8, opens in Excel)"
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default: start of the financial year that contains `to`"
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default today"
+                }
+              ]
+            },
+            "description": "Profit and Loss\n\nIncome (credit − debit) and expense (debit − credit) accounts for the period, and the net profit or loss. Returns accounts sit under income as a negative amount. Needs report.view."
+          }
+        },
+        {
+          "name": "Balance Sheet",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reports/balance-sheet",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "balance-sheet"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "",
+                  "disabled": true,
+                  "description": "branch: the selected branch. company: every branch of its company, with a figure per branch (byBranch) and the combined total; needs report.view on a company-wide role (Admin)."
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "disabled": true,
+                  "description": "csv downloads the report (UTF-8, opens in Excel)"
+                },
+                {
+                  "key": "asOf",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default today"
+                }
+              ]
+            },
+            "description": "Balance Sheet\n\nAssets (debit − credit), liabilities and equity (credit − debit) at `asOf`. There are no year-end closing entries, so equity also shows the retained earnings of earlier years and the profit of the current financial year. `balanced` checks assets = liabilities + equity. Needs report.view."
+          }
+        },
+        {
+          "name": "Day Book",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reports/day-book",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "day-book"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "",
+                  "disabled": true,
+                  "description": "branch: the selected branch. company: every branch of its company, with a figure per branch (byBranch) and the combined total; needs report.view on a company-wide role (Admin)."
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "disabled": true,
+                  "description": "csv downloads the report (UTF-8, opens in Excel)"
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default: same day as `to`"
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default today"
+                },
+                {
+                  "key": "type",
+                  "value": "SI,RV",
+                  "disabled": true,
+                  "description": "Voucher types, comma-separated"
+                },
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Day Book\n\nEvery posted voucher in the period with its ledger rows, in date order, paged by voucher. A cancelled voucher appears twice: as posted and as its reversal (`isReversal`). Totals cover the whole period. Needs report.view."
+          }
+        },
+        {
+          "name": "Party ageing",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reports/party-ageing",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "party-ageing"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "",
+                  "disabled": true,
+                  "description": "branch: the selected branch. company: every branch of its company, with a figure per branch (byBranch) and the combined total; needs report.view on a company-wide role (Admin)."
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "disabled": true,
+                  "description": "csv downloads the report (UTF-8, opens in Excel)"
+                },
+                {
+                  "key": "partyType",
+                  "value": "",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "asOf",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default today"
+                }
+              ]
+            },
+            "description": "Party ageing\n\nEach customer's (or supplier's) balance at `asOf`, split by the age of what is still open: 0–30, 31–60, 61–90 and 90+ days. Payments settle the oldest amounts first (FIFO). Payments with nothing left to settle show as `unapplied` (an advance). Needs report.view."
+          }
+        },
+        {
+          "name": "VAT report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Branch-Id",
+                "value": "{{branchId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/reports/vat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "vat"
+              ],
+              "query": [
+                {
+                  "key": "scope",
+                  "value": "",
+                  "disabled": true,
+                  "description": "branch: the selected branch. company: every branch of its company, with a figure per branch (byBranch) and the combined total; needs report.view on a company-wide role (Admin)."
+                },
+                {
+                  "key": "format",
+                  "value": "",
+                  "disabled": true,
+                  "description": "csv downloads the report (UTF-8, opens in Excel)"
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default: start of the financial year that contains `to`"
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Default today"
+                }
+              ]
+            },
+            "description": "VAT report\n\nTaxable amounts and VAT by tax code from posted invoices and notes (sales: SI − CN, purchases: PI − DN), and the VAT Output / VAT Input movement from the ledger. The difference is shown as `adjustments` (e.g. journals). Net VAT = output − input. Needs report.view."
+          }
+        }
+      ]
+    }
+  ]
+}
