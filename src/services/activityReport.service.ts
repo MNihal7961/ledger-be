@@ -439,8 +439,8 @@ export const vatReport = async (
           taxCode: "$lines.taxCode",
           taxRate: "$lines.taxRate",
         },
-        net: { $sum: "$lines.net" },
-        vat: { $sum: "$lines.vat" },
+        net: { $sum: { $ifNull: ["$lines.baseNet", "$lines.net"] } },
+        vat: { $sum: { $ifNull: ["$lines.baseVat", "$lines.vat"] } },
       },
     },
   ]);

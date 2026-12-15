@@ -10,7 +10,7 @@ import { ApiError } from "../utils/ApiError.ts";
 import { toCsv } from "../utils/csv.ts";
 import { formatDateOnly } from "../utils/date.ts";
 import { logger } from "../utils/logger.ts";
-import { formatAmount } from "../utils/money.ts";
+import { formatAmount, formatRate, RATE_SCALE } from "../utils/money.ts";
 import { escapeRegex, pageInfo } from "../utils/mongo.ts";
 import type {
   AuditFilters,
@@ -58,6 +58,9 @@ export type VoucherSnapshotSource = {
   }[];
   allocations?: { invoiceNumber: string; amount: number }[] | null;
   totals: { net: number; vat: number; roundOff: number; total: number };
+  currency?: string | null;
+  exchangeRate?: number | null;
+  baseTotals?: { total: number } | null;
   cancelReason?: string | null;
 };
 
@@ -132,6 +135,9 @@ const snapshotVoucher = async (
       roundOff: formatAmount(voucher.totals.roundOff),
       total: formatAmount(voucher.totals.total),
     },
+    currency: voucher.currency ?? null,
+    exchangeRate: formatRate(voucher.exchangeRate ?? RATE_SCALE),
+    baseTotal: formatAmount(voucher.baseTotals?.total ?? voucher.totals.total),
     cancelReason: voucher.cancelReason || null,
   };
 };

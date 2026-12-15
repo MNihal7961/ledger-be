@@ -158,6 +158,20 @@ const DEMO_PARTIES = [
     name: "Desert Wholesale",
     creditLimit: null,
   },
+  {
+    type: "customer",
+    code: "C003",
+    name: "Atlantic Imports Inc",
+    creditLimit: null,
+    currency: "USD",
+  },
+  {
+    type: "supplier",
+    code: "S003",
+    name: "Pacific Components Ltd",
+    creditLimit: null,
+    currency: "USD",
+  },
 ] as const;
 
 // Item A and Item B are the assignment's worked example (prices in fils).
@@ -235,10 +249,19 @@ export const seedDemoCompany = async () => {
     DEMO_PARTIES.map(({ code, ...party }) => ({
       updateOne: {
         filter: { companyId: company._id, code },
-        update: { $setOnInsert: party },
+        update: {
+          $setOnInsert: {
+            currency: company.baseCurrency,
+            ...party,
+          },
+        },
         upsert: true,
       },
     })),
+  );
+  await PartyModel.updateMany(
+    { companyId: company._id, currency: { $exists: false } },
+    { $set: { currency: company.baseCurrency } },
   );
 
   const taxes = await TaxModel.find({ companyId: company._id })

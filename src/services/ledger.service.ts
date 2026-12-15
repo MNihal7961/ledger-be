@@ -1,6 +1,7 @@
 import { type ClientSession, Types } from "mongoose";
 import { VOUCHER_TYPES, type VoucherType } from "../config/voucherTypes.ts";
 import { AccountModel } from "../models/account.model.ts";
+import { CompanyModel } from "../models/company.model.ts";
 import { LedgerEntryModel } from "../models/ledgerEntry.model.ts";
 import { PartyModel } from "../models/party.model.ts";
 import type { BranchContext } from "../types/express.d.ts";
@@ -65,17 +66,19 @@ export const reverseLedgerRows = async (
     isReversal: { $ne: true },
   })
     .select(
-      "companyId branchId financialYearId voucherNumber voucherType date accountId partyId debit credit",
+      "companyId branchId financialYearId voucherNumber voucherType date accountId partyId debit credit currency foreignDebit foreignCredit",
     )
     .session(session)
     .lean();
   if (rows.length === 0) return;
   await LedgerEntryModel.insertMany(
-    rows.map(({ _id, debit, credit, ...row }) => ({
+    rows.map(({ _id, debit, credit, foreignDebit, foreignCredit, ...row }) => ({
       ...row,
       voucherId,
       debit: credit,
       credit: debit,
+      foreignDebit: foreignCredit ?? 0,
+      foreignCredit: foreignDebit ?? 0,
       narration,
       isReversal: true,
     })),
@@ -97,6 +100,9 @@ type StatementRow = {
   narration: string;
   debit: number;
   credit: number;
+  currency?: string | null;
+  foreignDebit?: number;
+  foreignCredit?: number;
   isReversal: boolean;
   running: number;
 };
@@ -120,6 +126,7 @@ const buildStatement = async (
     debit: number;
     credit: number;
     count: number;
+    foreign: number;
   }>([
     { $match: query.to ? { ...base, date: { $lte: query.to } } : base },
     {
@@ -137,6 +144,14 @@ const buildStatement = async (
         debit: { $sum: { $cond: [{ $gte: ["$date", from] }, "$debit", 0] } },
         credit: { $sum: { $cond: [{ $gte: ["$date", from] }, "$credit", 0] } },
         count: { $sum: { $cond: [{ $gte: ["$date", from] }, 1, 0] } },
+        foreign: {
+          $sum: {
+            $subtract: [
+              { $ifNull: ["$foreignDebit", 0] },
+              { $ifNull: ["$foreignCredit", 0] },
+            ],
+          },
+        },
       },
     },
   ]);
@@ -144,6 +159,7 @@ const buildStatement = async (
   const debit = summary?.debit ?? 0;
   const credit = summary?.credit ?? 0;
   const count = summary?.count ?? 0;
+  const foreignClosing = summary?.foreign ?? 0;
 
   const rows =
     count === 0
@@ -175,6 +191,9 @@ const buildStatement = async (
               narration: 1,
               debit: 1,
               credit: 1,
+              currency: 1,
+              foreignDebit: 1,
+              foreignCredit: 1,
               isReversal: 1,
               running: 1,
             },
@@ -209,6 +228,7 @@ const buildStatement = async (
     opening: formatBalance(opening),
     totals: { debit: formatAmount(debit), credit: formatAmount(credit) },
     closing: formatBalance(opening + debit - credit),
+    foreignClosing,
     rows: rows.map((row) => ({
       id: row._id.toString(),
       date: formatDateOnly(row.date),
@@ -223,6 +243,13 @@ const buildStatement = async (
       narration: row.narration,
       debit: formatAmount(row.debit),
       credit: formatAmount(row.credit),
+      foreign: row.currency
+        ? {
+            currency: row.currency,
+            debit: formatAmount(row.foreignDebit ?? 0),
+            credit: formatAmount(row.foreignCredit ?? 0),
+          }
+        : null,
       isReversal: row.isReversal,
       balance: formatBalance(opening + row.running),
     })),
@@ -252,7 +279,9 @@ export const getAccountLedger = async (
       group: account.group,
       isActive: account.isActive,
     },
-    ...(await buildStatement(ctx, { accountId: account._id }, query)),
+    ...(({ foreignClosing: _, ...rest }) => rest)(
+      await buildStatement(ctx, { accountId: account._id }, query),
+    ),
   };
 };
 
@@ -265,26 +294,42 @@ export const getPartyLedger = async (
     _id: partyId,
     companyId: ctx.companyId,
   })
-    .select("type code name creditLimit isActive")
+    .select("type code name currency creditLimit isActive")
     .lean();
   if (!party) throw new ApiError(404, "PARTY_NOT_FOUND", "Party not found");
+  const [company, statement] = await Promise.all([
+    CompanyModel.findById(ctx.companyId).select("baseCurrency").lean(),
+    buildStatement(ctx, { partyId: party._id }, query),
+  ]);
+  const baseCurrency = company?.baseCurrency ?? "AED";
+  const currency = party.currency ?? baseCurrency;
+  const { foreignClosing, ...rest } = statement;
   return {
     party: {
       id: party._id.toString(),
       type: party.type,
       code: party.code,
       name: party.name,
+      currency,
       creditLimit:
         party.creditLimit == null ? null : formatAmount(party.creditLimit),
       isActive: party.isActive,
     },
-    ...(await buildStatement(ctx, { partyId: party._id }, query)),
+    baseCurrency,
+    ...rest,
+    foreignClosing:
+      currency === baseCurrency
+        ? null
+        : { currency, ...formatBalance(foreignClosing) },
   };
 };
 
 export const STATEMENT_EXPORT_LIMIT = 10_000;
 
-type StatementView = Awaited<ReturnType<typeof buildStatement>>;
+type StatementView = Omit<
+  Awaited<ReturnType<typeof buildStatement>>,
+  "foreignClosing"
+>;
 
 export const statementCsv = (statement: StatementView) =>
   toCsv(
@@ -299,6 +344,9 @@ export const statementCsv = (statement: StatementView) =>
       "Credit",
       "Balance",
       "Side",
+      "Currency",
+      "Foreign debit",
+      "Foreign credit",
     ],
     [
       [
@@ -312,6 +360,9 @@ export const statementCsv = (statement: StatementView) =>
         "",
         statement.opening.amount,
         statement.opening.side ?? "",
+        "",
+        "",
+        "",
       ],
       ...statement.rows.map((row) => [
         row.date,
@@ -324,6 +375,9 @@ export const statementCsv = (statement: StatementView) =>
         row.credit,
         row.balance.amount,
         row.balance.side ?? "",
+        row.foreign?.currency ?? "",
+        row.foreign?.debit ?? "",
+        row.foreign?.credit ?? "",
       ]),
       [
         "",
@@ -334,6 +388,9 @@ export const statementCsv = (statement: StatementView) =>
         "Total",
         statement.totals.debit,
         statement.totals.credit,
+        "",
+        "",
+        "",
         "",
         "",
       ],
@@ -348,6 +405,9 @@ export const statementCsv = (statement: StatementView) =>
         "",
         statement.closing.amount,
         statement.closing.side ?? "",
+        "",
+        "",
+        "",
       ],
     ],
   );
