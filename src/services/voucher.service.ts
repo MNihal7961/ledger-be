@@ -1,6 +1,7 @@
 import mongoose, { type ClientSession, Types } from "mongoose";
 import { VOUCHER_TYPES, type VoucherType } from "../config/voucherTypes.ts";
 import { AccountModel } from "../models/account.model.ts";
+import { CompanyModel } from "../models/company.model.ts";
 import { FinancialYearModel } from "../models/financialYear.model.ts";
 import { LedgerEntryModel } from "../models/ledgerEntry.model.ts";
 import { PartyModel } from "../models/party.model.ts";
@@ -9,7 +10,7 @@ import { VoucherModel } from "../models/voucher.model.ts";
 import type { BranchContext } from "../types/express.d.ts";
 import { ApiError } from "../utils/ApiError.ts";
 import { formatDateOnly } from "../utils/date.ts";
-import { formatAmount } from "../utils/money.ts";
+import { formatAmount, formatRate, RATE_SCALE } from "../utils/money.ts";
 import type {
   PaymentStatus,
   VoucherInput,
@@ -93,6 +94,37 @@ const loadVoucher = async (
   return voucher;
 };
 
+const makerCheckerOn = async (companyId: string) => {
+  const company = await CompanyModel.findById(companyId)
+    .select("makerChecker")
+    .lean();
+  return company?.makerChecker ?? false;
+};
+
+const approvalRequired = () => {
+  const message =
+    "This company requires approval: save the voucher as a draft and another user posts it";
+  return new ApiError(409, "MAKER_CHECKER_DRAFT_REQUIRED", message, {
+    post: message,
+  });
+};
+
+const assertNotOwnDraft = (
+  draft: { createdBy: Types.ObjectId; updatedBy?: Types.ObjectId | null },
+  userId: string,
+) => {
+  const own =
+    key(draft.createdBy) === key(userId) ||
+    (draft.updatedBy != null && key(draft.updatedBy) === key(userId));
+  if (own) {
+    throw new ApiError(
+      403,
+      "SELF_APPROVAL_NOT_ALLOWED",
+      "You created or last edited this draft, so another user must post it",
+    );
+  }
+};
+
 const creditLimitStatus = async (
   companyId: string,
   built: BuiltVoucher,
@@ -121,7 +153,7 @@ const creditLimitStatus = async (
   ]).session(session ?? null);
 
   const balance = result?.balance ?? 0;
-  const afterVoucher = balance + built.totals.total;
+  const afterVoucher = balance + built.baseTotals.total;
   return { limit, balance, afterVoucher, exceeded: afterVoucher > limit };
 };
 
@@ -210,7 +242,11 @@ const explainDraftMiss = async (
 };
 
 type PostingOptions = {
-  draft?: { id: Types.ObjectId; version?: number | undefined };
+  draft?: {
+    id: Types.ObjectId;
+    version?: number | undefined;
+    notBy?: Types.ObjectId | undefined;
+  };
   before?: VoucherSnapshotSource | null;
   note?: string;
 };
@@ -264,6 +300,12 @@ const commitPosting = async (
           branchId: ctx.branchId,
           status: "draft",
           ...(draft.version === undefined ? {} : { version: draft.version }),
+          ...(draft.notBy
+            ? {
+                createdBy: { $ne: draft.notBy },
+                updatedBy: { $ne: draft.notBy },
+              }
+            : {}),
         },
         { $set: posted, $inc: { version: 1 } },
         { session },
@@ -358,6 +400,9 @@ type LedgerRowView = {
   partyId: Types.ObjectId | null;
   debit: number;
   credit: number;
+  currency?: string | null;
+  foreignDebit?: number;
+  foreignCredit?: number;
   isReversal: boolean;
 };
 
@@ -383,6 +428,10 @@ type VoucherView = {
   entries: EntryDoc[];
   allocations: AllocationDoc[];
   totals: Totals;
+  currency: string | null;
+  exchangeRate: number;
+  baseTotals: Totals | null;
+  exchangeDifference: number;
   settledAmount: number;
   payments: PaymentLink[];
   version: number;
@@ -457,6 +506,8 @@ const describeVoucher = async (voucher: VoucherView, rows: LedgerRowView[]) => {
       net: formatAmount(line.net),
       vat: formatAmount(line.vat),
       total: formatAmount(line.total),
+      baseNet: formatAmount(line.baseNet ?? line.net),
+      baseVat: formatAmount(line.baseVat ?? line.vat),
     })),
     entries: voucher.entries.map((entry) => ({
       account: ref(names.account, entry.accountId),
@@ -469,8 +520,13 @@ const describeVoucher = async (voucher: VoucherView, rows: LedgerRowView[]) => {
       invoiceId: a.invoiceId.toString(),
       invoiceNumber: a.invoiceNumber,
       amount: formatAmount(a.amount),
+      exchangeRate: formatRate(a.exchangeRate ?? RATE_SCALE),
     })),
     totals: formatTotals(voucher.totals),
+    currency: voucher.currency,
+    exchangeRate: formatRate(voucher.exchangeRate),
+    baseTotals: formatTotals(voucher.baseTotals ?? voucher.totals),
+    exchangeDifference: formatAmount(voucher.exchangeDifference),
     settlement: paymentStatus && {
       paymentStatus,
       settled: formatAmount(voucher.settledAmount),
@@ -488,6 +544,13 @@ const describeVoucher = async (voucher: VoucherView, rows: LedgerRowView[]) => {
         party: ref(names.party, row.partyId),
         debit: formatAmount(row.debit),
         credit: formatAmount(row.credit),
+        foreign: row.currency
+          ? {
+              currency: row.currency,
+              debit: formatAmount(row.foreignDebit ?? 0),
+              credit: formatAmount(row.foreignCredit ?? 0),
+            }
+          : null,
         isReversal: row.isReversal,
       })),
       totalDebit: formatAmount(rows.reduce((sum, row) => sum + row.debit, 0)),
@@ -538,7 +601,9 @@ export const getVoucher = async (
 
   const [rows, year, payments] = await Promise.all([
     LedgerEntryModel.find({ voucherId: voucher._id })
-      .select("accountId partyId debit credit isReversal")
+      .select(
+        "accountId partyId debit credit currency foreignDebit foreignCredit isReversal",
+      )
       .sort({ _id: 1 })
       .lean(),
     voucher.financialYearId
@@ -570,6 +635,10 @@ export const getVoucher = async (
       })),
       allocations: voucher.allocations ?? [],
       totals: voucher.totals,
+      currency: voucher.currency ?? null,
+      exchangeRate: voucher.exchangeRate ?? RATE_SCALE,
+      baseTotals: voucher.baseTotals ?? null,
+      exchangeDifference: voucher.exchangeDifference ?? 0,
       settledAmount: voucher.settledAmount ?? 0,
       payments,
       version: voucher.version,
@@ -619,6 +688,10 @@ export const previewVoucher = async (
         entries: built.entries,
         allocations: built.allocations,
         totals: built.totals,
+        currency: built.currency,
+        exchangeRate: built.exchangeRate,
+        baseTotals: built.baseTotals,
+        exchangeDifference: built.exchangeDifference,
         settledAmount: 0,
         payments: [],
         version: 1,
@@ -655,6 +728,9 @@ export const createVoucher = async (
   input: VoucherInput,
   note = "",
 ) => {
+  if (input.post && (await makerCheckerOn(ctx.companyId))) {
+    throw approvalRequired();
+  }
   const built = await buildVoucher(ctx, input);
   if (input.post) {
     const voucherId = await commitPosting(ctx, actor, built, {
@@ -707,10 +783,16 @@ export const postVoucher = async (
   if (version !== undefined && draft.version !== version) {
     throw versionConflict();
   }
+  const makerChecker = await makerCheckerOn(ctx.companyId);
+  if (makerChecker) assertNotOwnDraft(draft, actor.userId);
 
   const built = await buildVoucher(ctx, storedToInput(draft));
   await commitPosting(ctx, actor, built, {
-    draft: { id: draft._id, version },
+    draft: {
+      id: draft._id,
+      version,
+      notBy: makerChecker ? new Types.ObjectId(actor.userId) : undefined,
+    },
     before: draft,
   });
   return getVoucher(ctx, draft._id);
@@ -727,6 +809,7 @@ const updateDraft = async (
   await assertPermission(actor.userId, ctx.branchId, "voucher.create");
   if (input.post) {
     await assertPermission(actor.userId, ctx.branchId, "voucher.post");
+    if (await makerCheckerOn(ctx.companyId)) throw approvalRequired();
   }
 
   const built = await buildVoucher(ctx, input);
@@ -804,7 +887,9 @@ const updatePosted = async (
       _id: voucher._id,
       branchId: ctx.branchId,
     })
-      .select("status version settledAmount partyId allocations number")
+      .select(
+        "status version settledAmount partyId allocations number exchangeRate",
+      )
       .session(session)
       .lean();
     if (!current || current.status !== "posted" || !current.number) {
@@ -828,6 +913,12 @@ const updatePosted = async (
         throw linkedPayments(
           "Payments are linked to this invoice. Unlink them before changing the party.",
           "partyId",
+        );
+      }
+      if ((current.exchangeRate ?? RATE_SCALE) !== built.exchangeRate) {
+        throw linkedPayments(
+          "Payments are linked to this invoice. Unlink them before changing the exchange rate.",
+          "exchangeRate",
         );
       }
     }

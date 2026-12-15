@@ -24,6 +24,7 @@ export const SYSTEM_ACCOUNT_KEYS = [
   "DISCOUNT_ALLOWED",
   "ROUND_OFF",
   "CAPITAL",
+  "EXCHANGE_DIFFERENCE",
 ] as const;
 export type SystemAccountKey = (typeof SYSTEM_ACCOUNT_KEYS)[number];
 

@@ -37,6 +37,7 @@ export const createCompanySchema = z.object({
   address: text(300).default(""),
   phone: text(30).default(""),
   email: email.default(""),
+  makerChecker: z.boolean().default(false),
 });
 
 export const updateCompanySchema = z
@@ -47,6 +48,7 @@ export const updateCompanySchema = z
     phone: text(30).optional(),
     email: email.optional(),
     isActive: z.boolean().optional(),
+    makerChecker: z.boolean().optional(),
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, "Nothing to update");

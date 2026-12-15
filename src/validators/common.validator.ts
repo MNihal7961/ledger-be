@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseDateOnly } from "../utils/date.ts";
-import { parseAmount } from "../utils/money.ts";
+import { parseAmount, parseRate } from "../utils/money.ts";
 
 export const objectIdSchema = (label: string) =>
   z
@@ -83,6 +83,24 @@ export const quantitySchema = numberOrString.transform((value, ctx) => {
     return z.NEVER;
   }
   return Number(text);
+});
+
+export const currencySchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{3}$/, "Currency must be a 3-letter code such as USD");
+
+export const rateSchema = numberOrString.transform((value, ctx) => {
+  const micros = parseRate(String(value));
+  if (micros === null) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Enter a rate above 0 with up to 6 decimals",
+    });
+    return z.NEVER;
+  }
+  return micros;
 });
 
 // Like amountSchema but may be negative, e.g. "-0.05" → -5.

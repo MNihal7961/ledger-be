@@ -3,6 +3,7 @@ import { PARTY_TYPES } from "../models/party.model.ts";
 import {
   amountSchema,
   booleanQuery,
+  currencySchema,
   masterCodeSchema,
   objectIdSchema,
   paginationSchema,
@@ -36,6 +37,7 @@ export const createPartySchema = z.object({
   phone: text(30).default(""),
   address: text(300).default(""),
   trn: text(30).default(""),
+  currency: currencySchema.optional(),
   creditLimit: amountSchema.nullable().default(null),
 });
 

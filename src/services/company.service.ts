@@ -15,7 +15,7 @@ import type {
 type WithId<T> = T & { _id: Types.ObjectId };
 
 const COMPANY_FIELDS =
-  "name code baseCurrency trn address phone email isActive lockDate createdAt updatedAt";
+  "name code baseCurrency trn address phone email isActive lockDate makerChecker createdAt updatedAt";
 const BRANCH_FIELDS =
   "companyId name code address phone isActive createdAt updatedAt";
 
@@ -30,6 +30,7 @@ const toCompanyView = (company: WithId<Company>) => ({
   email: company.email,
   isActive: company.isActive,
   lockDate: company.lockDate ? formatDateOnly(company.lockDate) : null,
+  makerChecker: company.makerChecker ?? false,
   createdAt: company.createdAt,
   updatedAt: company.updatedAt,
 });

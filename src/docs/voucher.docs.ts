@@ -71,6 +71,12 @@ const itemVoucherInput: OpenAPIV3.SchemaObject = {
       type: "string",
       description: "Customer for SI / CN, supplier for PI / DN",
     },
+    exchangeRate: {
+      oneOf: [{ type: "string" }, { type: "number" }],
+      example: "3.6725",
+      description:
+        "Base-currency units for 1 unit of the party's currency, up to 6 decimals. Required when the party's currency is not the company's base currency; leave it out (or send 1) otherwise. Amounts in the body are in the party's currency.",
+    },
     lines: {
       type: "array",
       minItems: 1,
@@ -86,7 +92,11 @@ const itemVoucherInput: OpenAPIV3.SchemaObject = {
             oneOf: [{ type: "string" }, { type: "number" }],
             description: "Above 0, up to 3 decimals",
           },
-          rate: { ...amountInput, description: "Default: the item's price" },
+          rate: {
+            ...amountInput,
+            description:
+              "Default: the item's price, converted at the exchange rate for a foreign-currency party",
+          },
           discountPercent: {
             oneOf: [{ type: "string" }, { type: "number" }],
             description: "0–100, up to 2 decimals. Default 0",
@@ -113,6 +123,12 @@ const paymentVoucherInput: OpenAPIV3.SchemaObject = {
     partyId: {
       type: "string",
       description: "Customer for RV, supplier for PV",
+    },
+    exchangeRate: {
+      oneOf: [{ type: "string" }, { type: "number" }],
+      example: "3.6725",
+      description:
+        "Base-currency units for 1 unit of the party's currency, up to 6 decimals. Required when the party's currency is not the company's base currency; leave it out (or send 1) otherwise. Amounts in the body are in the party's currency.",
     },
     cashBankAccountId: {
       type: "string",
@@ -215,6 +231,8 @@ export const voucherSchemas: Record<string, OpenAPIV3.SchemaObject> = {
             net: amount,
             vat: amount,
             total: amount,
+            baseNet: { ...amount, description: "Net in the base currency" },
+            baseVat: { ...amount, description: "VAT in the base currency" },
           },
         },
       },
@@ -242,6 +260,35 @@ export const voucherSchemas: Record<string, OpenAPIV3.SchemaObject> = {
           total: amount,
         },
       },
+      currency: {
+        type: "string",
+        nullable: true,
+        example: "USD",
+        description:
+          "The party's currency; the amounts above are in it. Null on vouchers saved before multi-currency (base currency).",
+      },
+      exchangeRate: {
+        type: "string",
+        example: "1",
+        description: "Base-currency units for 1 unit of `currency`",
+      },
+      baseTotals: {
+        type: "object",
+        description: "The totals in the base currency, as posted to the ledger",
+        properties: {
+          amount,
+          discount: amount,
+          net: amount,
+          vat: amount,
+          roundOff: amount,
+          total: amount,
+        },
+      },
+      exchangeDifference: {
+        ...amount,
+        description:
+          "Receipts and payments: gain (positive) or loss (negative) posted to Exchange Gain/Loss because the invoices were booked at a different rate",
+      },
       allocations: {
         type: "array",
         description: "Receipts and payments: the invoices they settle",
@@ -251,6 +298,10 @@ export const voucherSchemas: Record<string, OpenAPIV3.SchemaObject> = {
             invoiceId: { type: "string" },
             invoiceNumber: { type: "string" },
             amount,
+            exchangeRate: {
+              type: "string",
+              description: "The invoice's rate, used to clear it",
+            },
           },
         },
       },
@@ -293,6 +344,16 @@ export const voucherSchemas: Record<string, OpenAPIV3.SchemaObject> = {
                 party: namedRef,
                 debit: amount,
                 credit: amount,
+                foreign: {
+                  type: "object",
+                  nullable: true,
+                  description: "Party rows of foreign-currency vouchers",
+                  properties: {
+                    currency: { type: "string" },
+                    debit: amount,
+                    credit: amount,
+                  },
+                },
                 isReversal: {
                   type: "boolean",
                   description: "Written when the voucher was cancelled",
@@ -446,7 +507,7 @@ const forbidden = (permission: string) =>
   );
 
 const postingConflict = errorResponse(
-  "Codes: PERIOD_LOCKED, NO_FINANCIAL_YEAR, FINANCIAL_YEAR_CLOSED, CREDIT_LIMIT_EXCEEDED, COMPANY_SETUP_INCOMPLETE, VOUCHER_NOT_DRAFT, VOUCHER_VERSION_CONFLICT, INVOICE_NOT_POSTED, ALLOCATION_EXCEEDS_OUTSTANDING",
+  "Codes: PERIOD_LOCKED, NO_FINANCIAL_YEAR, FINANCIAL_YEAR_CLOSED, CREDIT_LIMIT_EXCEEDED, COMPANY_SETUP_INCOMPLETE, VOUCHER_NOT_DRAFT, VOUCHER_VERSION_CONFLICT, INVOICE_NOT_POSTED, ALLOCATION_EXCEEDS_OUTSTANDING, MAKER_CHECKER_DRAFT_REQUIRED",
   "PERIOD_LOCKED",
   "The books are locked up to 2026-11-30",
   { date: "The books are locked up to 2026-11-30" },
@@ -649,6 +710,11 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
         ),
         query("partyId", { type: "string" }),
         query("createdBy", { type: "string" }, "User id"),
+        query(
+          "awaitingApproval",
+          { type: "boolean" },
+          "Drafts that someone else created and last edited, i.e. the ones you may post under maker-checker",
+        ),
         query("dateFrom", { type: "string", format: "date" }),
         query("dateTo", { type: "string", format: "date" }),
         query("amountMin", { type: "string" }, "Voucher total, e.g. 1000"),
@@ -691,6 +757,8 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
                       reference: { type: "string" },
                       narration: { type: "string" },
                       total: amount,
+                      currency: { type: "string", nullable: true },
+                      baseTotal: amount,
                       paymentStatus: { type: "string", nullable: true },
                       outstanding: { ...amount, nullable: true },
                       createdBy: {
@@ -730,6 +798,8 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
                   reference: "PO-1001",
                   narration: "",
                   total: "1566.83",
+                  currency: "AED",
+                  baseTotal: "1566.83",
                   paymentStatus: "partly_paid",
                   outstanding: "566.83",
                   createdBy: { id: "…", name: "Demo Accountant" },
@@ -755,7 +825,7 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
       tags,
       summary: "Create a voucher (draft or posted)",
       description:
-        "post:false saves a draft: no number, no ledger rows. post:true (also needs voucher.post) checks the period and the customer's credit limit, takes the next number and writes the voucher and its ledger rows in one transaction: if anything fails nothing is saved and the number is not used. Totals, numbers, company and branch are set by the server. Needs voucher.create.",
+        "post:false saves a draft: no number, no ledger rows. post:true (also needs voucher.post) checks the period and the customer's credit limit, takes the next number and writes the voucher and its ledger rows in one transaction: if anything fails nothing is saved and the number is not used. Totals, numbers, company and branch are set by the server. When the company has maker-checker on, post:true is refused with MAKER_CHECKER_DRAFT_REQUIRED: save a draft and another user posts it. Needs voucher.create.",
       security,
       parameters: [branchHeader],
       requestBody: {
@@ -779,7 +849,7 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
       tags,
       summary: "Post a draft",
       description:
-        "Re-checks the draft against the current masters, the period and the credit limit, then numbers it and writes its ledger rows in one transaction. Needs voucher.post.",
+        "Re-checks the draft against the current masters, the period and the credit limit, then numbers it and writes its ledger rows in one transaction. When the company has maker-checker on, the user who created or last edited the draft can't post it (SELF_APPROVAL_NOT_ALLOWED). Needs voucher.post.",
       security,
       parameters: [branchHeader, voucherIdParam],
       requestBody: {
@@ -800,9 +870,45 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
         },
         400: validationError,
         401: unauthorized,
-        403: forbidden("voucher.post"),
+        403: errorResponse(
+          "Codes: FORBIDDEN, SELF_APPROVAL_NOT_ALLOWED",
+          "SELF_APPROVAL_NOT_ALLOWED",
+          "You created or last edited this draft, so another user must post it",
+        ),
         404: notFound,
         409: postingConflict,
+      },
+    },
+  },
+  "/vouchers/{voucherId}/pdf": {
+    get: {
+      tags,
+      summary: "Print a voucher as PDF",
+      description:
+        "An A4 PDF with the company and branch header, the party, the lines / entries / invoices, the totals (and base-currency total for foreign vouchers), narration and signature lines. Drafts and cancelled vouchers carry a DRAFT / CANCELLED stamp. Shown inline; add `download=true` to download it. Needs voucher.view.",
+      security,
+      parameters: [
+        branchHeader,
+        voucherIdParam,
+        query(
+          "download",
+          { type: "boolean" },
+          "Send as an attachment instead of inline",
+        ),
+      ],
+      responses: {
+        200: {
+          description: "The PDF",
+          content: {
+            "application/pdf": {
+              schema: { type: "string", format: "binary" },
+            },
+          },
+        },
+        400: validationError,
+        401: unauthorized,
+        403: forbidden("voucher.view"),
+        404: notFound,
       },
     },
   },
@@ -828,7 +934,7 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
       tags,
       summary: "Edit a voucher",
       description:
-        "Same body as create, plus the `version` you loaded; the type can't change. A **draft** needs voucher.create (and voucher.post with post:true). A **posted** voucher needs voucher.edit: in one transaction its old ledger rows are replaced, its number is kept and its version goes up by 1. Both the old and the new date must be after the lock date and in the same financial year. An invoice with linked payments can't drop below the amount paid or change party. Cancelled vouchers can't be edited.",
+        "Same body as create, plus the `version` you loaded; the type can't change. A **draft** needs voucher.create (and voucher.post with post:true). A **posted** voucher needs voucher.edit: in one transaction its old ledger rows are replaced, its number is kept and its version goes up by 1. Both the old and the new date must be after the lock date and in the same financial year. An invoice with linked payments can't drop below the amount paid, change party or change exchange rate. Under maker-checker, post:true on a draft is refused (MAKER_CHECKER_DRAFT_REQUIRED). Cancelled vouchers can't be edited.",
       security,
       parameters: [branchHeader, voucherIdParam],
       requestBody: {
@@ -952,7 +1058,7 @@ export const voucherPaths: OpenAPIV3.PathsObject = {
       tags,
       summary: "Post several drafts",
       description:
-        "Posts up to 50 drafts one by one, each in its own transaction, so one failure doesn't stop the others. Returns a result per voucher. Needs voucher.post.",
+        "Posts up to 50 drafts one by one, each in its own transaction, so one failure doesn't stop the others. Returns a result per voucher. Under maker-checker, your own drafts fail with SELF_APPROVAL_NOT_ALLOWED. Needs voucher.post.",
       security,
       parameters: [branchHeader],
       requestBody: {

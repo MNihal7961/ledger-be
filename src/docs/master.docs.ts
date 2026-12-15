@@ -211,10 +211,16 @@ export const masterSchemas: Record<string, OpenAPIV3.SchemaObject> = {
       phone: str,
       address: str,
       trn: str,
+      currency: {
+        type: "string",
+        example: "AED",
+        description:
+          "Invoices, receipts and payments with this party are in this currency",
+      },
       creditLimit: {
         ...amount("50000.00"),
         nullable: true,
-        description: "null = no limit",
+        description: "null = no limit, in the base currency",
       },
       isActive: bool,
       createdAt: date,
@@ -352,10 +358,16 @@ export const masterPathsDocs: OpenAPIV3.PathsObject = {
         phone: str,
         address: str,
         trn: str,
+        currency: {
+          type: "string",
+          example: "USD",
+          description:
+            "3-letter code. Default: the company's base currency. Can't change later.",
+        },
         creditLimit: {
           ...amountInput,
           nullable: true,
-          description: "null = no limit",
+          description: "null = no limit, in the base currency",
         },
       },
     },
@@ -378,7 +390,7 @@ export const masterPathsDocs: OpenAPIV3.PathsObject = {
       },
     },
     updateExample: { creditLimit: "30000.00" },
-    updateNotes: "`type` and `code` can't change.",
+    updateNotes: "`type`, `code` and `currency` can't change.",
   }),
   ...masterPaths({
     path: "/items",

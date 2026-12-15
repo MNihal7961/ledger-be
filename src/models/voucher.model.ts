@@ -1,5 +1,6 @@
 import { type InferSchemaType, Schema, model } from "mongoose";
 import { VOUCHER_TYPE_CODES } from "../config/voucherTypes.ts";
+import { RATE_SCALE } from "../utils/money.ts";
 
 export const VOUCHER_STATUSES = ["draft", "posted", "cancelled"] as const;
 export type VoucherStatus = (typeof VOUCHER_STATUSES)[number];
@@ -25,6 +26,8 @@ const lineSchema = new Schema(
     net: { type: Number, required: true },
     vat: { type: Number, required: true },
     total: { type: Number, required: true },
+    baseNet: { type: Number, required: true, default: 0 },
+    baseVat: { type: Number, required: true, default: 0 },
   },
   { _id: false },
 );
@@ -45,6 +48,7 @@ const allocationSchema = new Schema(
     invoiceId: { type: Schema.Types.ObjectId, ref: "Voucher", required: true },
     invoiceNumber: { type: String, required: true },
     amount: { type: Number, required: true, min: 1 },
+    exchangeRate: { type: Number, required: true, default: RATE_SCALE },
   },
   { _id: false },
 );
@@ -98,6 +102,10 @@ const voucherSchema = new Schema(
     lines: { type: [lineSchema], default: [] },
     entries: { type: [entrySchema], default: [] },
     totals: { type: totalsSchema, required: true },
+    currency: { type: String, default: null },
+    exchangeRate: { type: Number, required: true, default: RATE_SCALE },
+    baseTotals: { type: totalsSchema, default: null },
+    exchangeDifference: { type: Number, required: true, default: 0 },
     allocations: { type: [allocationSchema], default: [] },
     settledAmount: { type: Number, required: true, default: 0, min: 0 },
     version: { type: Number, required: true, default: 1 },

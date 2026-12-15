@@ -81,7 +81,7 @@ export const listAccessibleBranches = async (userId: string) => {
       _id: { $in: branches.map((branch) => branch.companyId) },
       isActive: true,
     })
-      .select("code name")
+      .select("code name baseCurrency makerChecker")
       .lean(),
     loadRoles(assignments.map((assignment) => assignment.roleId)),
   ]);
@@ -111,6 +111,8 @@ export const listAccessibleBranches = async (userId: string) => {
             id: company._id.toString(),
             code: company.code,
             name: company.name,
+            baseCurrency: company.baseCurrency,
+            makerChecker: company.makerChecker ?? false,
           },
           roles: [...new Set(branchRoles.map((role) => role.name))].sort(),
           permissions: [

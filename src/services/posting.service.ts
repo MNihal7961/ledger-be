@@ -74,6 +74,9 @@ export type PostingRow = {
   partyId: Types.ObjectId | null;
   debit: number;
   credit: number;
+  currency?: string;
+  foreignDebit?: number;
+  foreignCredit?: number;
 };
 
 type SystemAccounts = Map<SystemAccountKey, Types.ObjectId>;
@@ -183,22 +186,33 @@ export const itemVoucherRows = (
 };
 
 // RV: Dr Cash/Bank / Cr Customer.  PV: Dr Supplier / Cr Cash/Bank.
+// In a foreign currency the two sides can differ; the gap goes to Exchange Gain/Loss.
 export const paymentVoucherRows = (
   type: "RV" | "PV",
-  amount: number,
+  amounts: { cash: number; party: number },
   cashBankAccountId: Types.ObjectId,
   partyId: Types.ObjectId,
   accounts: SystemAccounts,
-): PostingRow[] =>
-  type === "RV"
-    ? [
-        row(cashBankAccountId, "debit", amount),
-        row(account(accounts, "CUSTOMERS"), "credit", amount, partyId),
-      ]
-    : [
-        row(account(accounts, "SUPPLIERS"), "debit", amount, partyId),
-        row(cashBankAccountId, "credit", amount),
-      ];
+): PostingRow[] => {
+  const rows =
+    type === "RV"
+      ? [
+          row(cashBankAccountId, "debit", amounts.cash),
+          row(account(accounts, "CUSTOMERS"), "credit", amounts.party, partyId),
+        ]
+      : [
+          row(account(accounts, "SUPPLIERS"), "debit", amounts.party, partyId),
+          row(cashBankAccountId, "credit", amounts.cash),
+        ];
+  const gap =
+    type === "RV" ? amounts.cash - amounts.party : amounts.party - amounts.cash;
+  if (gap > 0) {
+    rows.push(row(account(accounts, "EXCHANGE_DIFFERENCE"), "credit", gap));
+  } else if (gap < 0) {
+    rows.push(row(account(accounts, "EXCHANGE_DIFFERENCE"), "debit", -gap));
+  }
+  return rows;
+};
 
 // Drops zero rows and refuses anything where total debit ≠ total credit.
 export const balancedRows = (rows: PostingRow[]) => {

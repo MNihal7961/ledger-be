@@ -58,6 +58,11 @@ export const companySchemas: Record<string, OpenAPIV3.SchemaObject> = {
         nullable: true,
         description: "Set through PUT /periods/lock-date",
       },
+      makerChecker: {
+        type: "boolean",
+        description:
+          "When true, nobody can post (approve) a voucher they created or last edited, and save-and-post is off",
+      },
       createdAt: { type: "string", format: "date-time" },
       updatedAt: { type: "string", format: "date-time" },
     },
@@ -92,6 +97,12 @@ export const companySchemas: Record<string, OpenAPIV3.SchemaObject> = {
           id: { type: "string" },
           code: { type: "string" },
           name: { type: "string" },
+          baseCurrency: { type: "string", example: "AED" },
+          makerChecker: {
+            type: "boolean",
+            description:
+              "Vouchers are saved as drafts and posted by another user",
+          },
         },
       },
       roles: {
@@ -127,6 +138,7 @@ const companyBody = json(
       address: { type: "string" },
       phone: { type: "string" },
       email: { type: "string" },
+      makerChecker: { type: "boolean", default: false },
     },
   },
   { name: "Demo Trading LLC", code: "DEMO", baseCurrency: "AED" },
@@ -211,9 +223,13 @@ export const companyPaths: OpenAPIV3.PathsObject = {
               phone: { type: "string" },
               email: { type: "string" },
               isActive: { type: "boolean" },
+              makerChecker: {
+                type: "boolean",
+                description: "Turn the maker–checker approval rule on or off",
+              },
             },
           },
-          { trn: "100123456700003" },
+          { trn: "100123456700003", makerChecker: true },
         ),
       },
       responses: {

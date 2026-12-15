@@ -26,6 +26,7 @@ npm run dev
 - Voucher console: list, edit, cancel, delete, receipt ↔ invoice links: [docs/voucher-console.md](docs/voucher-console.md)
 - Audit trail, voucher history and the audit report: [docs/audit.md](docs/audit.md)
 - Reports (Trial Balance, P&L, Balance Sheet, Day Book, ageing, VAT, CSV export): [docs/reports.md](docs/reports.md)
+- Multi-currency parties, maker–checker approval, voucher PDF: [docs/advanced-features.md](docs/advanced-features.md)
 
 ## Scripts
 

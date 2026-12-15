@@ -62,6 +62,12 @@ const SYSTEM_ACCOUNTS: {
     name: "Discount Allowed",
     group: "expense",
   },
+  {
+    systemKey: "EXCHANGE_DIFFERENCE",
+    code: "5800",
+    name: "Exchange Gain/Loss",
+    group: "expense",
+  },
   { systemKey: "ROUND_OFF", code: "5900", name: "Round Off", group: "expense" },
 ];
 
@@ -98,4 +104,31 @@ export const ensureCompanyDefaults = async (
     })),
     options,
   );
+};
+
+export const ensureSystemAccount = async (
+  companyId: Types.ObjectId | string,
+  key: SystemAccountKey,
+) => {
+  const spec = SYSTEM_ACCOUNTS.find((account) => account.systemKey === key);
+  if (!spec) return null;
+  try {
+    const account = await AccountModel.findOneAndUpdate(
+      { companyId, systemKey: key },
+      {
+        $setOnInsert: {
+          code: spec.code,
+          name: spec.name,
+          group: spec.group,
+          isCashBank: spec.isCashBank ?? false,
+        },
+      },
+      { upsert: true, returnDocument: "after" },
+    )
+      .select("_id")
+      .lean();
+    return account?._id ?? null;
+  } catch {
+    return null;
+  }
 };

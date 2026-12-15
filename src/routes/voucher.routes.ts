@@ -40,6 +40,11 @@ router.get(
   voucherController.getVoucher,
 );
 router.get(
+  "/:voucherId/pdf",
+  requirePermission("voucher.view"),
+  voucherController.getVoucherPdf,
+);
+router.get(
   "/:voucherId/history",
   requirePermission("voucher.view"),
   auditController.getVoucherHistory,

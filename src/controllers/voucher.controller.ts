@@ -5,6 +5,7 @@ import * as numberingService from "../services/numbering.service.ts";
 import { assertPermission } from "../services/permission.service.ts";
 import * as voucherService from "../services/voucher.service.ts";
 import * as voucherListService from "../services/voucherList.service.ts";
+import { voucherPdf } from "../services/voucherPdf.service.ts";
 import {
   bulkPostSchema,
   cancelVoucherSchema,
@@ -18,7 +19,13 @@ import {
 
 export const listVouchers = async (req: Request, res: Response) => {
   const query = listVouchersQuerySchema.parse(req.query);
-  res.json(await voucherListService.listVouchers(getBranchContext(req), query));
+  res.json(
+    await voucherListService.listVouchers(
+      getBranchContext(req),
+      query,
+      getActor(req).userId,
+    ),
+  );
 };
 
 export const previewNumber = async (req: Request, res: Response) => {
@@ -46,6 +53,18 @@ export const createVoucher = async (req: Request, res: Response) => {
 export const getVoucher = async (req: Request, res: Response) => {
   const { voucherId } = voucherIdParamSchema.parse(req.params);
   res.json(await voucherService.getVoucher(getBranchContext(req), voucherId));
+};
+
+export const getVoucherPdf = async (req: Request, res: Response) => {
+  const { voucherId } = voucherIdParamSchema.parse(req.params);
+  const { filename, pdf } = await voucherPdf(getBranchContext(req), voucherId);
+  const disposition = req.query.download === "true" ? "attachment" : "inline";
+  res
+    .status(200)
+    .type("application/pdf")
+    .setHeader("Content-Disposition", `${disposition}; filename="${filename}"`)
+    .setHeader("Cache-Control", "no-store")
+    .send(pdf);
 };
 
 export const updateVoucher = async (req: Request, res: Response) => {

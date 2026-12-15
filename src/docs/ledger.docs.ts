@@ -93,6 +93,17 @@ const statementProperties: Record<string, OpenAPIV3.SchemaObject> = {
         narration: { type: "string" },
         debit: amount,
         credit: amount,
+        foreign: {
+          type: "object",
+          nullable: true,
+          description:
+            "Party rows of foreign-currency vouchers: the amount in the party's currency. Debit and credit above are in the base currency.",
+          properties: {
+            currency: { type: "string" },
+            debit: amount,
+            credit: amount,
+          },
+        },
         isReversal: {
           type: "boolean",
           description: "A row written when the voucher was cancelled",
@@ -128,6 +139,7 @@ const statementRows = (party: boolean) => [
     narration: "",
     debit: "1566.83",
     credit: "0.00",
+    foreign: null,
     isReversal: false,
     balance: { amount: "1566.83", side: "Dr" },
   },
@@ -143,6 +155,7 @@ const statementRows = (party: boolean) => [
     narration: "",
     debit: "0.00",
     credit: "1000.00",
+    foreign: null,
     isReversal: false,
     balance: { amount: "566.83", side: "Dr" },
   },
@@ -227,7 +240,7 @@ export const ledgerPaths: OpenAPIV3.PathsObject = {
       tags,
       summary: "Customer / supplier ledger",
       description:
-        "Every ledger row of one customer or supplier in the selected branch: invoices, notes, receipts, payments and journal rows. Same balances as the account ledger. For a customer a Dr balance is owed to us; for a supplier a Cr balance is what we owe. Needs report.view.",
+        "Every ledger row of one customer or supplier in the selected branch: invoices, notes, receipts, payments and journal rows. Same balances as the account ledger. For a customer a Dr balance is owed to us; for a supplier a Cr balance is what we owe. Balances are in the base currency; for a foreign-currency party each row also carries the foreign amount and `foreignClosing` gives the balance in the party's currency. Needs report.view.",
       security,
       parameters: parameters("partyId"),
       responses: {
@@ -244,11 +257,28 @@ export const ledgerPaths: OpenAPIV3.PathsObject = {
                     type: { type: "string", enum: ["customer", "supplier"] },
                     code: { type: "string" },
                     name: { type: "string" },
+                    currency: { type: "string" },
                     creditLimit: { ...amount, nullable: true },
                     isActive: { type: "boolean" },
                   },
                 },
+                baseCurrency: { type: "string" },
                 ...statementProperties,
+                foreignClosing: {
+                  type: "object",
+                  nullable: true,
+                  description:
+                    "Foreign-currency parties only: closing balance in the party's currency",
+                  properties: {
+                    currency: { type: "string" },
+                    amount,
+                    side: {
+                      type: "string",
+                      enum: ["Dr", "Cr"],
+                      nullable: true,
+                    },
+                  },
+                },
               },
             },
             {
@@ -257,10 +287,13 @@ export const ledgerPaths: OpenAPIV3.PathsObject = {
                 type: "customer",
                 code: "C001",
                 name: "Al Noor Trading",
+                currency: "AED",
                 creditLimit: "50000.00",
                 isActive: true,
               },
+              baseCurrency: "AED",
               ...statementExample(true),
+              foreignClosing: null,
             },
           ),
         },

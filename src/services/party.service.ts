@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import { CompanyModel } from "../models/company.model.ts";
 import { type Party, PartyModel } from "../models/party.model.ts";
 import { ApiError } from "../utils/ApiError.ts";
 import { formatAmount } from "../utils/money.ts";
@@ -10,9 +11,19 @@ import type {
 } from "../validators/party.validator.ts";
 
 const PARTY_FIELDS =
-  "type code name email phone address trn creditLimit isActive createdAt updatedAt";
+  "type code name email phone address trn currency creditLimit isActive createdAt updatedAt";
 
-const toPartyView = (party: Party & { _id: Types.ObjectId }) => ({
+const baseCurrencyOf = async (companyId: string) => {
+  const company = await CompanyModel.findById(companyId)
+    .select("baseCurrency")
+    .lean();
+  return company?.baseCurrency ?? "AED";
+};
+
+const toPartyView = (
+  party: Party & { _id: Types.ObjectId },
+  baseCurrency: string,
+) => ({
   id: party._id.toString(),
   type: party.type,
   code: party.code,
@@ -21,6 +32,7 @@ const toPartyView = (party: Party & { _id: Types.ObjectId }) => ({
   phone: party.phone,
   address: party.address,
   trn: party.trn,
+  currency: party.currency ?? baseCurrency,
   creditLimit:
     party.creditLimit == null ? null : formatAmount(party.creditLimit),
   isActive: party.isActive,
@@ -43,7 +55,7 @@ export const listParties = async (
     filter.$or = [{ code: pattern }, { name: pattern }, { email: pattern }];
   }
 
-  const [parties, total] = await Promise.all([
+  const [parties, total, baseCurrency] = await Promise.all([
     PartyModel.find(filter)
       .select(PARTY_FIELDS)
       .sort({ name: 1, _id: 1 })
@@ -51,9 +63,10 @@ export const listParties = async (
       .limit(limit)
       .lean(),
     PartyModel.countDocuments(filter),
+    baseCurrencyOf(companyId),
   ]);
   return {
-    parties: parties.map(toPartyView),
+    parties: parties.map((party) => toPartyView(party, baseCurrency)),
     pagination: pageInfo(page, limit, total),
   };
 };
@@ -63,16 +76,21 @@ export const getParty = async (companyId: string, partyId: string) => {
     .select(PARTY_FIELDS)
     .lean();
   if (!party) throw partyNotFound();
-  return toPartyView(party);
+  return toPartyView(party, await baseCurrencyOf(companyId));
 };
 
 export const createParty = async (
   companyId: string,
   input: CreatePartyInput,
 ) => {
+  const baseCurrency = await baseCurrencyOf(companyId);
   try {
-    const party = await PartyModel.create({ ...input, companyId });
-    return toPartyView(party.toObject());
+    const party = await PartyModel.create({
+      ...input,
+      currency: input.currency ?? baseCurrency,
+      companyId,
+    });
+    return toPartyView(party.toObject(), baseCurrency);
   } catch (err) {
     throw toConflict(err, {
       code: {
