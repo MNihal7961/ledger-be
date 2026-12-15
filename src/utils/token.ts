@@ -22,8 +22,8 @@ export const verifyAccessToken = (token: string): AccessTokenPayload => {
     payload = jwt.verify(token, env.jwt.accessSecret, {
       algorithms: ["HS256"],
     });
-  } catch (err) {
-    if (err instanceof jwt.TokenExpiredError) {
+  } catch (error) {
+    if (error instanceof jwt.TokenExpiredError) {
       throw new ApiError(401, "AUTH_TOKEN_EXPIRED", "Access token has expired");
     }
     throw new ApiError(401, "AUTH_TOKEN_INVALID", "Access token is invalid");

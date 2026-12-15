@@ -1,10 +1,7 @@
-// Pure maths behind GET /reports/dashboard. Amounts are integer minor units.
-
-export type MonthKey = string; // "2026-03"
+export type MonthKey = string;
 
 export type AccountClass = "income" | "expense" | "cash" | "other";
 
-/** Ledger rows summed per month and account, as the dashboard aggregation returns them. */
 export type LedgerMonthRow = {
   month: MonthKey;
   accountId: string;
@@ -23,7 +20,6 @@ export type MonthFigures = {
   cashBalance: number;
 };
 
-/** The `count` months ending with the month of `asOf`, oldest first. */
 export const trailingMonths = (asOf: Date, count: number): MonthKey[] =>
   Array.from({ length: count }, (_, i) =>
     new Date(
@@ -61,7 +57,7 @@ export const summarizeLedger = (
       }
       const figures = byMonth.get(row.month);
       if (!figures) continue;
-      // A reversal takes back what its voucher did, so it reduces the same side.
+      // A reversal takes back what its voucher did, so it reduces the same side
       if (row.isReversal) {
         figures.cashIn -= row.credit;
         figures.cashOut -= row.debit;
@@ -94,7 +90,6 @@ export const summarizeLedger = (
   return { months: result, year, cashAndBank: balance };
 };
 
-/** The `limit` parties with the largest positive amount, largest first. */
 export const topParties = <T extends { name: string; amount: number }>(
   parties: T[],
   limit: number,

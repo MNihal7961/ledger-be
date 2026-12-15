@@ -11,8 +11,7 @@ export const verifyPassword = (
 
 let dummyHash: Promise<string> | undefined;
 
-// Compared against when the email doesn't exist, so a login takes the same time either way
-// and response timing can't be used to discover registered emails.
+// Used for unknown emails so response timing doesn't reveal which emails exist
 export const verifyAgainstDummy = async (password: string): Promise<false> => {
   dummyHash ??= hashPassword("dummy-password-for-timing");
   await bcrypt.compare(password, await dummyHash);
