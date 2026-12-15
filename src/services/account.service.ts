@@ -90,13 +90,11 @@ export const createAccount = async (
   try {
     const account = await AccountModel.create({ ...input, companyId });
     return toAccountView(account.toObject());
-  } catch (err) {
-    throw toConflict(err, conflicts);
+  } catch (error) {
+    throw toConflict(error, conflicts);
   }
 };
 
-// System accounts (Cash, Sales, VAT Output, …) can be renamed but keep their group,
-// cash/bank flag and active status, because the posting rules depend on them.
 export const updateAccount = async (
   companyId: string,
   accountId: string,
@@ -139,8 +137,8 @@ export const updateAccount = async (
       { $set: input },
       { runValidators: true },
     );
-  } catch (err) {
-    throw toConflict(err, conflicts);
+  } catch (error) {
+    throw toConflict(error, conflicts);
   }
   return getAccount(companyId, accountId);
 };

@@ -19,9 +19,6 @@ import { UserBranchRoleModel } from "../models/userBranchRole.model.ts";
 import { hashPassword } from "../utils/password.ts";
 import { ensureCompanyDefaults } from "./companyDefaults.service.ts";
 
-// Idempotent. Admin always gets every permission. Other default roles get their full
-// default list when created, and afterwards only permissions added to the catalog since the
-// last run, so changes an Admin made to them are kept.
 export const seedPermissionsAndRoles = async () => {
   const result = await PermissionModel.bulkWrite(
     PERMISSION_KEYS.map((key) => {
@@ -78,7 +75,6 @@ export const seedPermissionsAndRoles = async () => {
 
 export type SeedUserInput = { name: string; email: string; password: string };
 
-// Creates the user if the email isn't registered; an existing user's password is never changed.
 const ensureUser = async ({ name, email, password }: SeedUserInput) => {
   const existing = await UserModel.findOne({ email }).select("_id").lean();
   if (existing) return { userId: existing._id, created: false };
@@ -174,7 +170,6 @@ const DEMO_PARTIES = [
   },
 ] as const;
 
-// Item A and Item B are the assignment's worked example (prices in fils).
 const DEMO_ITEMS = [
   { code: "ITEM-A", name: "Item A", price: 12_550, taxCode: "VAT5" },
   { code: "ITEM-B", name: "Item B", price: 9_999, taxCode: "VAT5" },
@@ -186,7 +181,6 @@ const DEMO_ITEMS = [
   },
 ] as const;
 
-// Each user's role per branch. The accountant has a different role in each branch.
 const DEMO_USERS: {
   name: string;
   email: string;

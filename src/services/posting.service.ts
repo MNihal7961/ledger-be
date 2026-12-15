@@ -4,9 +4,6 @@ import type { SystemAccountKey } from "../models/account.model.ts";
 import { ApiError } from "../utils/ApiError.ts";
 import { formatAmount } from "../utils/money.ts";
 
-// Integer arithmetic only. Quantities have up to 3 decimals and percentages up to 2, so
-// they become exact integers (thousandths, hundredths) and every product is a BigInt.
-
 const roundDivHalfUp = (numerator: bigint, denominator: bigint) =>
   (numerator * 2n + denominator) / (denominator * 2n);
 
@@ -20,8 +17,6 @@ export type LineInput = {
   taxRate: number;
 };
 
-// line amount = qty × rate, discount = amount × % ÷ 100, net = amount − discount,
-// VAT = net × % ÷ 100, total = net + VAT; each rounded half-up to 2 decimals (1 fil).
 export const calculateLine = ({
   qty,
   rate,
@@ -55,7 +50,6 @@ export type Totals = {
   total: number;
 };
 
-// Adds the already-rounded lines; roundOff is the user's adjustment to the payable total.
 export const sumLines = (lines: LineAmounts[], roundOff = 0): Totals => {
   const sum = (key: keyof LineAmounts) =>
     lines.reduce((total, line) => total + line[key], 0);
@@ -96,8 +90,6 @@ const row = (
 const opposite = (side: "debit" | "credit") =>
   side === "debit" ? "credit" : "debit";
 
-// Which side the party is on, and where net and VAT go, for each item voucher.
-// CN and DN reverse SI and PI into the returns accounts and reverse the VAT.
 const ITEM_POSTING: Record<
   ItemVoucherType,
   {
@@ -152,11 +144,6 @@ const account = (accounts: SystemAccounts, key: SystemAccountKey) => {
   return id;
 };
 
-// SI: Dr Customer total / Cr Sales net, Cr VAT Output VAT
-// PI: Dr Purchases net, Dr VAT Input VAT / Cr Supplier total
-// CN: Dr Sales Returns net, Dr VAT Output VAT / Cr Customer total
-// DN: Dr Supplier total / Cr Purchase Returns net, Cr VAT Input VAT
-// A positive round-off sits on the net/VAT side, a negative one on the party side.
 export const itemVoucherRows = (
   type: ItemVoucherType,
   totals: Totals,
@@ -185,8 +172,6 @@ export const itemVoucherRows = (
   return rows;
 };
 
-// RV: Dr Cash/Bank / Cr Customer.  PV: Dr Supplier / Cr Cash/Bank.
-// In a foreign currency the two sides can differ; the gap goes to Exchange Gain/Loss.
 export const paymentVoucherRows = (
   type: "RV" | "PV",
   amounts: { cash: number; party: number },
@@ -214,9 +199,8 @@ export const paymentVoucherRows = (
   return rows;
 };
 
-// Drops zero rows and refuses anything where total debit ≠ total credit.
 export const balancedRows = (rows: PostingRow[]) => {
-  const nonZero = rows.filter((r) => r.debit > 0 || r.credit > 0);
+  const nonZero = rows.filter((row) => row.debit > 0 || row.credit > 0);
   const debit = nonZero.reduce((sum, r) => sum + r.debit, 0);
   const credit = nonZero.reduce((sum, r) => sum + r.credit, 0);
   if (debit !== credit || debit === 0) {

@@ -74,11 +74,11 @@ const snapshotVoucher = async (
 ): Promise<Snapshot> => {
   const partyIds = [
     voucher.partyId,
-    ...voucher.entries.map((e) => e.partyId),
+    ...voucher.entries.map((entry) => entry.partyId),
   ].filter((id): id is Id => id != null);
   const accountIds = [
     voucher.cashBankAccountId,
-    ...voucher.entries.map((e) => e.accountId),
+    ...voucher.entries.map((entry) => entry.accountId),
   ].filter((id): id is Id => id != null);
 
   const [parties, accounts] = await Promise.all([
@@ -93,9 +93,11 @@ const snapshotVoucher = async (
           .lean()
       : [],
   ]);
-  const partyName = new Map(parties.map((p) => [p._id.toString(), label(p)]));
+  const partyName = new Map(
+    parties.map((party) => [party._id.toString(), label(party)]),
+  );
   const accountName = new Map(
-    accounts.map((a) => [a._id.toString(), label(a)]),
+    accounts.map((account) => [account._id.toString(), label(account)]),
   );
   const name = (map: Map<string, string | null>, id?: Id | null) =>
     id ? (map.get(id.toString()) ?? id.toString()) : null;
@@ -125,9 +127,9 @@ const snapshotVoucher = async (
       debit: formatAmount(entry.debit),
       credit: formatAmount(entry.credit),
     })),
-    allocations: (voucher.allocations ?? []).map((a) => ({
-      invoice: a.invoiceNumber,
-      amount: formatAmount(a.amount),
+    allocations: (voucher.allocations ?? []).map((allocation) => ({
+      invoice: allocation.invoiceNumber,
+      amount: formatAmount(allocation.amount),
     })),
     totals: {
       net: formatAmount(voucher.totals.net),
@@ -249,8 +251,8 @@ export const recordAuthEvent = async ({
       ipAddress: client.ipAddress,
       userAgent: client.userAgent,
     });
-  } catch (err) {
-    logger.error("Could not write the audit log", { action, err });
+  } catch (error) {
+    logger.error("Could not write the audit log", { action, error });
   }
 };
 
@@ -274,8 +276,8 @@ type AuditRow = {
 };
 
 const describeRows = async (rows: AuditRow[], withSnapshots: boolean) => {
-  const userIds = rows.flatMap((r) => (r.userId ? [r.userId] : []));
-  const branchIds = rows.flatMap((r) => (r.branchId ? [r.branchId] : []));
+  const userIds = rows.flatMap((row) => (row.userId ? [row.userId] : []));
+  const branchIds = rows.flatMap((row) => (row.branchId ? [row.branchId] : []));
   const [users, branches] = await Promise.all([
     UserModel.find({ _id: { $in: userIds } })
       .select("name email")
@@ -285,15 +287,15 @@ const describeRows = async (rows: AuditRow[], withSnapshots: boolean) => {
       .lean(),
   ]);
   const userById = new Map(
-    users.map((u) => [
-      u._id.toString(),
-      { id: u._id.toString(), name: u.name, email: u.email },
+    users.map((user) => [
+      user._id.toString(),
+      { id: user._id.toString(), name: user.name, email: user.email },
     ]),
   );
   const branchById = new Map(
-    branches.map((b) => [
-      b._id.toString(),
-      { id: b._id.toString(), code: b.code, name: b.name },
+    branches.map((branch) => [
+      branch._id.toString(),
+      { id: branch._id.toString(), code: branch.code, name: branch.name },
     ]),
   );
 
@@ -314,10 +316,10 @@ const describeRows = async (rows: AuditRow[], withSnapshots: boolean) => {
     note: row.note,
     ipAddress: row.ipAddress ?? null,
     userAgent: row.userAgent ?? null,
-    changes: row.changes.map((c) => ({
-      path: c.path,
-      from: c.from ?? null,
-      to: c.to ?? null,
+    changes: row.changes.map((change) => ({
+      path: change.path,
+      from: change.from ?? null,
+      to: change.to ?? null,
     })),
     ...(withSnapshots
       ? { before: row.before ?? null, after: row.after ?? null }
@@ -433,7 +435,10 @@ export const exportAuditLogsCsv = async (query: AuditFilters) => {
       log.note,
       log.ipAddress ?? "",
       log.changes
-        .map((c) => `${c.path}: ${c.from ?? "—"} → ${c.to ?? "—"}`)
+        .map(
+          (change) =>
+            `${change.path}: ${change.from ?? "—"} → ${change.to ?? "—"}`,
+        )
         .join("; "),
     ]),
   );

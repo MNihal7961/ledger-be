@@ -48,14 +48,13 @@ export const createTax = async (companyId: string, input: CreateTaxInput) => {
   try {
     const tax = await TaxModel.create({ ...input, companyId });
     return toTaxView(tax.toObject());
-  } catch (err) {
-    throw toConflict(err, {
+  } catch (error) {
+    throw toConflict(error, {
       code: { code: "TAX_CODE_TAKEN", message: "Tax code is already in use" },
     });
   }
 };
 
-// The rate never changes: vouchers keep the rate they used, and a new rate is a new tax.
 export const updateTax = async (
   companyId: string,
   taxId: string,

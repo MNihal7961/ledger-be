@@ -75,27 +75,37 @@ const loadAssignments = async (userIds: Types.ObjectId[]) => {
   const [branches, companies, roles] = await Promise.all([
     BranchModel.find({
       _id: {
-        $in: assignments.flatMap((a) => (a.branchId ? [a.branchId] : [])),
+        $in: assignments.flatMap((assignment) =>
+          assignment.branchId ? [assignment.branchId] : [],
+        ),
       },
     })
       .select("code name")
       .lean(),
     CompanyModel.find({
       _id: {
-        $in: assignments.flatMap((a) => (a.companyId ? [a.companyId] : [])),
+        $in: assignments.flatMap((assignment) =>
+          assignment.companyId ? [assignment.companyId] : [],
+        ),
       },
     })
       .select("code name")
       .lean(),
-    RoleModel.find({ _id: { $in: assignments.map((a) => a.roleId) } })
+    RoleModel.find({
+      _id: { $in: assignments.map((assignment) => assignment.roleId) },
+    })
       .select("name")
       .lean(),
   ]);
-  const branchById = new Map(branches.map((b) => [b._id.toString(), toRef(b)]));
-  const companyById = new Map(
-    companies.map((c) => [c._id.toString(), toRef(c)]),
+  const branchById = new Map(
+    branches.map((branch) => [branch._id.toString(), toRef(branch)]),
   );
-  const roleById = new Map(roles.map((r) => [r._id.toString(), r.name]));
+  const companyById = new Map(
+    companies.map((company) => [company._id.toString(), toRef(company)]),
+  );
+  const roleById = new Map(
+    roles.map((role) => [role._id.toString(), role.name]),
+  );
 
   const byUser = new Map<string, AssignmentView[]>();
   for (const assignment of assignments) {
@@ -125,17 +135,17 @@ const loadAssignments = async (userIds: Types.ObjectId[]) => {
   return byUser;
 };
 
-// Union of the user's permissions across every branch and their global role.
 const allPermissionKeys = async (userId: string) => {
   const assignments = await UserBranchRoleModel.find({ userId, isActive: true })
     .select("roleId")
     .lean();
-  const roles = await loadRoles(assignments.map((a) => a.roleId));
+  const roles = await loadRoles(
+    assignments.map((assignment) => assignment.roleId),
+  );
   return new Set([...roles.values()].flatMap((role) => role.permissions));
 };
 
-// Someone with user.manage can't act on a user who has more permissions than they do,
-// or hand out a role with more permissions than they have (privilege escalation).
+// No managing or granting more permissions than you have (privilege escalation)
 const assertCanManage = async (actorId: string, targetId: string) => {
   const [actorPermissions, targetPermissions] = await Promise.all([
     getPermissionKeys(actorId),
@@ -209,13 +219,13 @@ export const createUser = async ({ password, ...input }: CreateUserInput) => {
       passwordHash: await hashPassword(password),
     });
     return { ...toPublicUser(user.toObject()), assignments: [] };
-  } catch (err) {
-    if (duplicateKeyFields(err)?.includes("email")) {
+  } catch (error) {
+    if (duplicateKeyFields(error)?.includes("email")) {
       throw new ApiError(409, "USER_EMAIL_TAKEN", "Email is already in use", {
         email: "Already in use",
       });
     }
-    throw err;
+    throw error;
   }
 };
 
@@ -252,7 +262,6 @@ export const updateUser = async (
 const invalid = (fields: Record<string, string>) =>
   new ApiError(400, "VALIDATION_ERROR", "Request validation failed", fields);
 
-// Replaces all of the user's role assignments. branchId null = global role.
 export const setUserRoles = async (
   actorId: string,
   userId: string,
@@ -280,17 +289,19 @@ export const setUserRoles = async (
     seen.add(scope);
   });
 
-  const branchIds = assignments.flatMap((a) =>
-    a.branchId ? [a.branchId] : [],
+  const branchIds = assignments.flatMap((assignment) =>
+    assignment.branchId ? [assignment.branchId] : [],
   );
   const [branches, roles] = await Promise.all([
     BranchModel.find({ _id: { $in: branchIds } })
       .select("companyId")
       .lean(),
-    loadRoles(assignments.map((a) => new Types.ObjectId(a.roleId))),
+    loadRoles(
+      assignments.map((assignment) => new Types.ObjectId(assignment.roleId)),
+    ),
   ]);
   const companyByBranch = new Map(
-    branches.map((b) => [b._id.toString(), b.companyId]),
+    branches.map((branch) => [branch._id.toString(), branch.companyId]),
   );
 
   const docs = assignments.map(({ branchId, roleId }, i) => {

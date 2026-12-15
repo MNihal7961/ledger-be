@@ -83,7 +83,7 @@ export const listVouchers = async (
       { reference: pattern },
       { narration: pattern },
       ...(parties.length > 0
-        ? [{ partyId: { $in: parties.map((p) => p._id) } }]
+        ? [{ partyId: { $in: parties.map((party) => party._id) } }]
         : []),
     ];
   }
@@ -104,8 +104,10 @@ export const listVouchers = async (
     VoucherModel.countDocuments(filter),
   ]);
 
-  const partyIds = vouchers.flatMap((v) => (v.partyId ? [v.partyId] : []));
-  const userIds = vouchers.map((v) => v.createdBy);
+  const partyIds = vouchers.flatMap((voucher) =>
+    voucher.partyId ? [voucher.partyId] : [],
+  );
+  const userIds = vouchers.map((voucher) => voucher.createdBy);
   const [parties, users] = await Promise.all([
     PartyModel.find({ _id: { $in: partyIds } })
       .select("code name")
@@ -116,13 +118,13 @@ export const listVouchers = async (
   ]);
   const id = (value: Types.ObjectId) => value.toString();
   const partyById = new Map(
-    parties.map((p) => [
-      id(p._id),
-      { id: id(p._id), code: p.code, name: p.name },
+    parties.map((party) => [
+      id(party._id),
+      { id: id(party._id), code: party.code, name: party.name },
     ]),
   );
   const userById = new Map(
-    users.map((u) => [id(u._id), { id: id(u._id), name: u.name }]),
+    users.map((user) => [id(user._id), { id: id(user._id), name: user.name }]),
   );
 
   return {

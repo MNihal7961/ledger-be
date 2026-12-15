@@ -251,7 +251,10 @@ const drawBody = (doc: Pdf, voucher: Voucher) => {
         ["Invoice", 60],
         ["Amount", 40, "right"],
       ]),
-      voucher.allocations.map((a) => [a.invoiceNumber, a.amount]),
+      voucher.allocations.map((allocation) => [
+        allocation.invoiceNumber,
+        allocation.amount,
+      ]),
     );
   }
   doc.moveDown(0.8);

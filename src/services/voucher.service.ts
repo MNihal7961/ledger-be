@@ -387,10 +387,15 @@ const loadNames = async (
     name: string;
   }): NamedRef => ({ id: doc._id.toString(), code: doc.code, name: doc.name });
   return {
-    account: new Map(accounts.map((a) => [key(a._id), named(a)])),
-    party: new Map(parties.map((p) => [key(p._id), named(p)])),
+    account: new Map(
+      accounts.map((account) => [key(account._id), named(account)]),
+    ),
+    party: new Map(parties.map((party) => [key(party._id), named(party)])),
     user: new Map(
-      users.map((u) => [key(u._id), { id: u._id.toString(), name: u.name }]),
+      users.map((user) => [
+        key(user._id),
+        { id: user._id.toString(), name: user.name },
+      ]),
     ),
   };
 };
@@ -459,13 +464,13 @@ const describeVoucher = async (voucher: VoucherView, rows: LedgerRowView[]) => {
   const names = await loadNames(
     compact([
       voucher.cashBankAccountId,
-      ...voucher.entries.map((e) => e.accountId),
-      ...rows.map((r) => r.accountId),
+      ...voucher.entries.map((entry) => entry.accountId),
+      ...rows.map((row) => row.accountId),
     ]),
     compact([
       voucher.partyId,
-      ...voucher.entries.map((e) => e.partyId),
-      ...rows.map((r) => r.partyId),
+      ...voucher.entries.map((entry) => entry.partyId),
+      ...rows.map((row) => row.partyId),
     ]),
     compact([
       voucher.createdBy,
@@ -516,11 +521,11 @@ const describeVoucher = async (voucher: VoucherView, rows: LedgerRowView[]) => {
       debit: formatAmount(entry.debit),
       credit: formatAmount(entry.credit),
     })),
-    allocations: voucher.allocations.map((a) => ({
-      invoiceId: a.invoiceId.toString(),
-      invoiceNumber: a.invoiceNumber,
-      amount: formatAmount(a.amount),
-      exchangeRate: formatRate(a.exchangeRate ?? RATE_SCALE),
+    allocations: voucher.allocations.map((allocation) => ({
+      invoiceId: allocation.invoiceId.toString(),
+      invoiceNumber: allocation.invoiceNumber,
+      amount: formatAmount(allocation.amount),
+      exchangeRate: formatRate(allocation.exchangeRate ?? RATE_SCALE),
     })),
     totals: formatTotals(voucher.totals),
     currency: voucher.currency,
@@ -531,11 +536,11 @@ const describeVoucher = async (voucher: VoucherView, rows: LedgerRowView[]) => {
       paymentStatus,
       settled: formatAmount(voucher.settledAmount),
       outstanding: formatAmount(voucher.totals.total - voucher.settledAmount),
-      payments: voucher.payments.map((p) => ({
-        id: p.id.toString(),
-        number: p.number,
-        date: formatDateOnly(p.date),
-        amount: formatAmount(p.amount),
+      payments: voucher.payments.map((payment) => ({
+        id: payment.id.toString(),
+        number: payment.number,
+        date: formatDateOnly(payment.date),
+        amount: formatAmount(payment.amount),
       })),
     },
     ledger: {
@@ -587,7 +592,7 @@ const loadPayments = async (invoiceId: Types.ObjectId) => {
     number: payment.number ?? "",
     date: payment.date,
     amount: payment.allocations
-      .filter((a) => key(a.invoiceId) === key(invoiceId))
+      .filter((allocation) => key(allocation.invoiceId) === key(invoiceId))
       .reduce((sum, a) => sum + a.amount, 0),
   }));
 };
@@ -1049,7 +1054,7 @@ export const cancelVoucher = async (
         .select("number")
         .session(session)
         .lean();
-      const numbers = payments.map((p) => p.number).join(", ");
+      const numbers = payments.map((payment) => payment.number).join(", ");
       throw linkedPayments(
         `Linked to ${numbers}. Remove the invoice from them or cancel them first.`,
       );
@@ -1148,19 +1153,23 @@ export const bulkPostVouchers = async (
         number: voucher.number,
         error: null,
       });
-    } catch (err) {
-      if (!(err instanceof ApiError)) throw err;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
       results.push({
         voucherId,
         ok: false,
         number: null,
-        error: { code: err.code, message: err.message, fields: err.fields },
+        error: {
+          code: error.code,
+          message: error.message,
+          fields: error.fields,
+        },
       });
     }
   }
   return {
-    posted: results.filter((r) => r.ok).length,
-    failed: results.filter((r) => !r.ok).length,
+    posted: results.filter((result) => result.ok).length,
+    failed: results.filter((result) => !result.ok).length,
     results,
   };
 };

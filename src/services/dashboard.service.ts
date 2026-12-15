@@ -25,7 +25,6 @@ import {
 const MONTHS = 12;
 const TOP_CUSTOMERS = 5;
 
-// Net figures (profit, cash) can be negative and keep their sign.
 const signed = (minor: number) => formatAmount(minor);
 
 export const dashboard = async (
@@ -45,18 +44,20 @@ export const dashboard = async (
       .lean(),
   ]);
   const classes = new Map<string, AccountClass>(
-    accounts.map((a) => [
-      a._id.toString(),
-      a.isCashBank
+    accounts.map((account) => [
+      account._id.toString(),
+      account.isCashBank
         ? "cash"
-        : a.group === "income"
+        : account.group === "income"
           ? "income"
-          : a.group === "expense"
+          : account.group === "expense"
             ? "expense"
             : "other",
     ]),
   );
-  const customersAccount = accounts.find((a) => a.systemKey === "CUSTOMERS");
+  const customersAccount = accounts.find(
+    (account) => account.systemKey === "CUSTOMERS",
+  );
 
   const ageing = (partyType: "customer" | "supplier") =>
     partyAgeing(ctx, userId, {
@@ -138,21 +139,23 @@ export const dashboard = async (
   );
 
   const parties = await PartyModel.find({
-    _id: { $in: billed.map((b) => b._id) },
+    _id: { $in: billed.map((customer) => customer._id) },
   })
     .select("code name")
     .lean();
-  const partyById = new Map(parties.map((p) => [p._id.toString(), p]));
+  const partyById = new Map(
+    parties.map((party) => [party._id.toString(), party]),
+  );
   const topCustomers = topParties(
-    billed.flatMap((b) => {
-      const party = partyById.get(b._id.toString());
+    billed.flatMap((customer) => {
+      const party = partyById.get(customer._id.toString());
       return party
         ? [
             {
-              id: b._id.toString(),
+              id: customer._id.toString(),
               code: party.code,
               name: party.name,
-              amount: b.amount,
+              amount: customer.amount,
             },
           ]
         : [];
@@ -180,14 +183,14 @@ export const dashboard = async (
       receivables: receivables.totals.balance,
       payables: payables.totals.balance,
     },
-    months: summary.months.map((m) => ({
-      month: m.month,
-      income: signed(m.income),
-      expenses: signed(m.expenses),
-      netProfit: signed(m.income - m.expenses),
-      cashIn: signed(m.cashIn),
-      cashOut: signed(m.cashOut),
-      cashBalance: signed(m.cashBalance),
+    months: summary.months.map((figures) => ({
+      month: figures.month,
+      income: signed(figures.income),
+      expenses: signed(figures.expenses),
+      netProfit: signed(figures.income - figures.expenses),
+      cashIn: signed(figures.cashIn),
+      cashOut: signed(figures.cashOut),
+      cashBalance: signed(figures.cashBalance),
     })),
     receivablesAgeing: ageingView(receivables),
     payablesAgeing: ageingView(payables),
@@ -198,7 +201,7 @@ export const dashboard = async (
     vouchers: Object.fromEntries(
       VOUCHER_STATUSES.map((status) => [
         status,
-        statuses.find((s) => s._id === status)?.count ?? 0,
+        statuses.find((row) => row._id === status)?.count ?? 0,
       ]),
     ) as Record<(typeof VOUCHER_STATUSES)[number], number>,
   };

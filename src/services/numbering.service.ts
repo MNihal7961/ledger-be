@@ -29,9 +29,7 @@ export const formatVoucherNumber = (
 ) =>
   `${branchCode}-${type}-${financialYearCode}-${String(seq).padStart(5, "0")}`;
 
-// Creates the counter if it doesn't exist yet. Call it BEFORE the voucher's transaction:
-// inside it, two transactions creating the same counter could fail with a duplicate key
-// instead of a write conflict that MongoDB retries.
+// Run before the transaction: an upsert inside it can fail with a duplicate key
 export const ensureCounter = async (scope: NumberingScope) => {
   try {
     await VoucherCounterModel.updateOne(
@@ -39,17 +37,12 @@ export const ensureCounter = async (scope: NumberingScope) => {
       { $setOnInsert: { seq: 0 } },
       { upsert: true },
     );
-  } catch (err) {
-    if (!duplicateKeyFields(err)) throw err;
+  } catch (error) {
+    if (!duplicateKeyFields(error)) throw error;
   }
 };
 
-// Takes the next number. Must run inside the transaction that saves the voucher and its
-// ledger rows:
-// - Concurrent saves all increment the same counter document, so MongoDB serialises them
-//   (the losers get a write conflict and the transaction is retried): no duplicates.
-// - If the save fails, the transaction aborts and the increment is rolled back with it:
-//   no gaps.
+// Run inside the voucher's transaction so a failed save rolls the number back
 export const takeNextNumber = async (
   scope: NumberingScope,
   session: ClientSession,
@@ -76,9 +69,6 @@ export const takeNextNumber = async (
   };
 };
 
-// The number the next saved voucher would get. Reads only: opening a form, previewing
-// or abandoning it never uses a number. Another user may save first, so the final
-// number can differ.
 export const previewNextNumber = async (
   { companyId, branchId, branchCode }: BranchContext,
   type: VoucherType,

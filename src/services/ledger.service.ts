@@ -216,9 +216,11 @@ const buildStatement = async (
     name: doc.name,
   });
   const accountById = new Map(
-    accounts.map((a) => [a._id.toString(), named(a)]),
+    accounts.map((account) => [account._id.toString(), named(account)]),
   );
-  const partyById = new Map(parties.map((p) => [p._id.toString(), named(p)]));
+  const partyById = new Map(
+    parties.map((party) => [party._id.toString(), named(party)]),
+  );
 
   return {
     period: {
@@ -271,6 +273,9 @@ export const getAccountLedger = async (
   if (!account) {
     throw new ApiError(404, "ACCOUNT_NOT_FOUND", "Account not found");
   }
+
+  const { foreignClosing: _foreignClosing, ...statement } =
+    await buildStatement(ctx, { accountId: account._id }, query);
   return {
     account: {
       id: account._id.toString(),
@@ -279,9 +284,7 @@ export const getAccountLedger = async (
       group: account.group,
       isActive: account.isActive,
     },
-    ...(({ foreignClosing: _, ...rest }) => rest)(
-      await buildStatement(ctx, { accountId: account._id }, query),
-    ),
+    ...statement,
   };
 };
 

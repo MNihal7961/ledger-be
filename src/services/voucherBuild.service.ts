@@ -349,13 +349,15 @@ const buildAllocations = async (
   if (input.allocations.length === 0) return [];
   const invoiceType = INVOICE_FOR[input.type];
   const invoices = await VoucherModel.find({
-    _id: { $in: input.allocations.map((a) => a.invoiceId) },
+    _id: { $in: input.allocations.map((allocation) => allocation.invoiceId) },
     branchId: ctx.branchId,
     type: invoiceType,
   })
     .select("number status partyId exchangeRate")
     .lean();
-  const invoiceById = new Map(invoices.map((inv) => [key(inv._id), inv]));
+  const invoiceById = new Map(
+    invoices.map((invoice) => [key(invoice._id), invoice]),
+  );
 
   const allocations: AllocationDoc[] = [];
   input.allocations.forEach((allocation, i) => {
@@ -650,9 +652,9 @@ export const storedToInput = (
       allocations:
         overrides.keepAllocations === false
           ? []
-          : (voucher.allocations ?? []).map((a) => ({
-              invoiceId: a.invoiceId.toString(),
-              amount: a.amount,
+          : (voucher.allocations ?? []).map((allocation) => ({
+              invoiceId: allocation.invoiceId.toString(),
+              amount: allocation.amount,
             })),
     };
   }
