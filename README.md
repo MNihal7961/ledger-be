@@ -48,7 +48,7 @@ Tests need nothing but `npm test`: they start their own in-memory MongoDB.
 
 | File                                                   | What it is                                                                                      |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| [PLAN.md](PLAN.md)                                     | The plan written before the feature code, with an appendix of the models and API as built       |
+| [PLAN.md](PLAN.md)                                     | My plan, written after auth and before everything else, with an appendix of what I built        |
 | [PROMPTS.md](PROMPTS.md)                               | The main prompts, in order, each with why it was asked                                          |
 | [CLAUDE.md](CLAUDE.md)                                 | Rules file for the AI tool: stack, structure, money, branch and numbering rules, a "never" list |
 | [AI-REVIEW.md](AI-REVIEW.md)                           | Mistakes the AI made that were caught, how they were fixed, and the test that guards each       |
