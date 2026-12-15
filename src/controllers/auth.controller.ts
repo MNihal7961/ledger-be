@@ -39,10 +39,11 @@ export const refresh = async (req: Request, res: Response) => {
       tokenType: "Bearer",
       expiresIn: result.expiresIn,
     });
-  } catch (err) {
-    // The cookie is unusable, except on 409 where the browser may already hold a newer one.
-    if (err instanceof ApiError && err.status !== 409) clearRefreshCookie(res);
-    throw err;
+  } catch (error) {
+    // Keep the cookie on 409: the browser may already hold a newer one
+    if (error instanceof ApiError && error.status !== 409)
+      clearRefreshCookie(res);
+    throw error;
   }
 };
 
