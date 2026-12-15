@@ -19,12 +19,15 @@ in [ledger-fe](https://github.com/MNihal7961/ledger-fe).
 
 ## Test logins
 
-| Role       | Email                   | Password           | Branch roles                                                               |
-| ---------- | ----------------------- | ------------------ | -------------------------------------------------------------------------- |
-| Admin      | `admin@ledger.com`      | `<admin password>` | Admin in every branch, plus the all-branches view                          |
-| Accountant | `accountant@ledger.com` | `<demo password>`  | **Accountant in Dubai, Viewer in Abu Dhabi** (a different role per branch) |
-| Clerk      | `clerk@ledger.com`      | `<demo password>`  | Clerk in both branches (drafts only)                                       |
-| Viewer     | `viewer@ledger.com`     | `<demo password>`  | Viewer in both branches (read-only)                                        |
+The [login page](https://ledger-fe-delta.vercel.app/login) lists the demo logins with their
+password in red and a copy button, so you can sign in as each role from there.
+
+| Role       | Email                   | Branch roles                                                               |
+| ---------- | ----------------------- | -------------------------------------------------------------------------- |
+| Accountant | `accountant@ledger.com` | **Accountant in Dubai, Viewer in Abu Dhabi** (a different role per branch) |
+| Clerk      | `clerk@ledger.com`      | Clerk in both branches (drafts only)                                       |
+| Viewer     | `viewer@ledger.com`     | Viewer in both branches (read-only)                                        |
+| Admin      | `admin@ledger.com`      | Admin in every branch, plus the all-branches view                          |
 
 The demo company "Al Hadeed Steel Trading LLC" has two branches, Dubai (DXB) and Abu Dhabi
 (AUH), with a year of steel-trading vouchers.
