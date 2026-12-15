@@ -26,6 +26,7 @@ const partySchema = new Schema(
     phone: { type: String, trim: true, maxlength: 30, default: "" },
     address: { type: String, trim: true, maxlength: 300, default: "" },
     trn: { type: String, trim: true, maxlength: 30, default: "" },
+    currency: { type: String, uppercase: true, minlength: 3, maxlength: 3 },
     // Minor units; null = no limit.
     creditLimit: { type: Number, min: 0, default: null },
     isActive: { type: Boolean, required: true, default: true },
