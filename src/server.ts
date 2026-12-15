@@ -8,7 +8,7 @@ try {
   app.listen(env.port, () => {
     logger.info(`Server running on http://localhost:${env.port}`);
   });
-} catch (err) {
-  logger.error("Failed to connect to MongoDB:", err);
+} catch (error) {
+  logger.error("Failed to connect to MongoDB:", error);
   process.exit(1);
 }
