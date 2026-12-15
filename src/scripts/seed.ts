@@ -63,8 +63,8 @@ try {
   } else {
     logger.warn("SEED_DEMO_PASSWORD is not set: demo users were skipped");
   }
-} catch (err) {
-  logger.error("Seed failed:", err);
+} catch (error) {
+  logger.error("Seed failed:", error);
   process.exitCode = 1;
 } finally {
   await mongoose.disconnect();
