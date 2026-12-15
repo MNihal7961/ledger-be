@@ -2,10 +2,12 @@ import type { Request, Response } from "express";
 import { getAuth } from "../middlewares/auth.middleware.ts";
 import { getBranchContext } from "../middlewares/branch.middleware.ts";
 import * as activity from "../services/activityReport.service.ts";
+import * as dashboardService from "../services/dashboard.service.ts";
 import * as financial from "../services/financialReport.service.ts";
 import {
   ageingQuerySchema,
   balanceSheetQuerySchema,
+  dashboardQuerySchema,
   dayBookQuerySchema,
   periodReportQuerySchema,
   trialBalanceQuerySchema,
@@ -97,4 +99,15 @@ export const vatReport = async (req: Request, res: Response) => {
     return sendCsv(res, "vat-report", activity.vatReportCsv(report));
   }
   res.json(report);
+};
+
+export const dashboard = async (req: Request, res: Response) => {
+  const query = dashboardQuerySchema.parse(req.query);
+  res.json(
+    await dashboardService.dashboard(
+      getBranchContext(req),
+      getAuth(req).userId,
+      query,
+    ),
+  );
 };

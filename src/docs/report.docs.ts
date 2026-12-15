@@ -65,6 +65,72 @@ const errors = {
 const amount = (value: string) => value;
 
 export const reportPaths: OpenAPIV3.PathsObject = {
+  "/reports/dashboard": {
+    get: {
+      tags,
+      summary: "Dashboard",
+      description:
+        "Everything the home dashboard shows, in one request: financial-year-to-date income, expenses and net profit; cash and bank, receivables and payables at `asOf`; the last 12 months of income, expenses, cash in, cash out and month-end cash balance; receivables and payables by age; the top 5 customers by amount billed this financial year (invoices less credit notes, incl. VAT); voucher counts by status this financial year. Cancelled vouchers net out. Net figures keep their sign. Needs report.view.",
+      security,
+      parameters: [
+        common[0] as OpenAPIV3.ParameterObject,
+        common[1] as OpenAPIV3.ParameterObject,
+        date("asOf", "Default today"),
+      ],
+      responses: {
+        200: {
+          description: "OK",
+          content: json(
+            { type: "object" },
+            {
+              report: "dashboard",
+              scope: "branch",
+              asOf: "2026-12-15",
+              currency: "AED",
+              financialYear: { code: "2026", from: "2026-01-01" },
+              summary: {
+                income: "4728.65",
+                expenses: "1250.00",
+                netProfit: "3478.65",
+                cashAndBank: "16498.50",
+                receivables: "1992.61",
+                payables: "-1596.84",
+              },
+              months: [
+                {
+                  month: "2026-12",
+                  income: "4728.65",
+                  expenses: "1250.00",
+                  netProfit: "3478.65",
+                  cashIn: "18000.00",
+                  cashOut: "1501.50",
+                  cashBalance: "16498.50",
+                },
+              ],
+              receivablesAgeing: {
+                buckets: {
+                  "0-30": "1992.61",
+                  "31-60": "0.00",
+                  "61-90": "0.00",
+                  "90+": "0.00",
+                },
+                unapplied: "0.00",
+                balance: "1992.61",
+              },
+              topCustomers: [
+                {
+                  party: { id: "…", code: "C001", name: "Al Noor Trading" },
+                  amount: "4435.53",
+                },
+              ],
+              vouchers: { draft: 0, posted: 24, cancelled: 7 },
+            },
+          ),
+        },
+        ...errors,
+      },
+    },
+  },
   "/reports/trial-balance": {
     get: {
       tags,

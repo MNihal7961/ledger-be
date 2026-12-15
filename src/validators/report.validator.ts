@@ -58,7 +58,13 @@ export const ageingQuerySchema = z.object({
   asOf: toDate,
 });
 
+export const dashboardQuerySchema = z.object({
+  scope: common.scope,
+  asOf: toDate,
+});
+
 export type TrialBalanceQuery = z.infer<typeof trialBalanceQuerySchema>;
+export type DashboardQuery = z.infer<typeof dashboardQuerySchema>;
 export type PeriodReportQuery = z.infer<typeof periodReportQuerySchema>;
 export type BalanceSheetQuery = z.infer<typeof balanceSheetQuerySchema>;
 export type DayBookQuery = z.infer<typeof dayBookQuerySchema>;
