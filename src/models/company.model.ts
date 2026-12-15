@@ -38,7 +38,6 @@ const companySchema = new Schema(
       default: "",
     },
     isActive: { type: Boolean, required: true, default: true },
-    // Vouchers dated on or before this date can't be posted or edited.
     lockDate: { type: Date, default: null },
     makerChecker: { type: Boolean, required: true, default: false },
   },

@@ -107,8 +107,8 @@ export const createItem = async (companyId: string, input: CreateItemInput) => {
   try {
     const item = await ItemModel.create({ ...input, companyId });
     return getItem(companyId, item._id.toString());
-  } catch (err) {
-    throw toConflict(err, {
+  } catch (error) {
+    throw toConflict(error, {
       code: { code: "ITEM_CODE_TAKEN", message: "Item code is already in use" },
     });
   }

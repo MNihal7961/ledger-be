@@ -1,8 +1,5 @@
 import { type InferSchemaType, Schema, model } from "mongoose";
 
-// A user's role in one branch. companyId and branchId reference the Phase 3 Company and
-// Branch models. Both null = global assignment that applies in every branch (e.g. the
-// seeded Admin). A user has at most one role per scope.
 const userBranchRoleSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },

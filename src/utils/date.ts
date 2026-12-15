@@ -1,6 +1,3 @@
-// Calendar dates (voucher dates, financial years, lock date) are stored as UTC midnight
-// and exchanged as "YYYY-MM-DD", so time zones never move a date.
-
 export const parseDateOnly = (value: string): Date | null => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return null;

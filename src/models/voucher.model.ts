@@ -7,8 +7,6 @@ export type VoucherStatus = (typeof VOUCHER_STATUSES)[number];
 
 const objectId = { type: Schema.Types.ObjectId, default: null };
 
-// All amounts are integer minor units (fils). Master names, codes and tax rates are copied
-// onto the line so the voucher still reads the same if a master changes later.
 const lineSchema = new Schema(
   {
     itemId: { type: Schema.Types.ObjectId, ref: "Item", required: true },
@@ -85,7 +83,6 @@ const voucherSchema = new Schema(
       required: true,
       immutable: true,
     },
-    // Assigned by the server when posted; null for drafts.
     number: { type: String, default: null },
     status: {
       type: String,

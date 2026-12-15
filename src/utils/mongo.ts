@@ -1,29 +1,28 @@
 import { mongo } from "mongoose";
 import { ApiError } from "./ApiError.ts";
 
-export const duplicateKeyFields = (err: unknown): string[] | null => {
-  if (!(err instanceof mongo.MongoServerError) || err.code !== 11000) {
+export const duplicateKeyFields = (error: unknown): string[] | null => {
+  if (!(error instanceof mongo.MongoServerError) || error.code !== 11000) {
     return null;
   }
-  return Object.keys(err.keyPattern ?? {});
+  return Object.keys(error.keyPattern ?? {});
 };
 
 export const escapeRegex = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Maps a unique-index violation to a 409 for the first field listed in `conflicts`.
 export const toConflict = (
-  err: unknown,
+  error: unknown,
   conflicts: Record<string, { code: string; message: string }>,
 ) => {
-  const fields = duplicateKeyFields(err);
-  if (!fields) return err;
+  const fields = duplicateKeyFields(error);
+  if (!fields) return error;
   for (const [field, { code, message }] of Object.entries(conflicts)) {
     if (fields.includes(field)) {
       return new ApiError(409, code, message, { [field]: "Already in use" });
     }
   }
-  return err;
+  return error;
 };
 
 export const pageInfo = (page: number, limit: number, total: number) => ({

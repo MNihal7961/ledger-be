@@ -1,11 +1,13 @@
 import type { Request, Response } from "express";
 import { getAuth } from "../middlewares/auth.middleware.ts";
 import { getBranchContext } from "../middlewares/branch.middleware.ts";
-import * as activity from "../services/activityReport.service.ts";
-import * as financial from "../services/financialReport.service.ts";
+import * as activityReportService from "../services/activityReport.service.ts";
+import * as dashboardService from "../services/dashboard.service.ts";
+import * as financialReportService from "../services/financialReport.service.ts";
 import {
   ageingQuerySchema,
   balanceSheetQuerySchema,
+  dashboardQuerySchema,
   dayBookQuerySchema,
   periodReportQuerySchema,
   trialBalanceQuerySchema,
@@ -24,39 +26,51 @@ export const sendCsv = (res: Response, name: string, csv: string) => {
 
 export const trialBalance = async (req: Request, res: Response) => {
   const query = trialBalanceQuerySchema.parse(req.query);
-  const report = await financial.trialBalance(
+  const report = await financialReportService.trialBalance(
     getBranchContext(req),
     getAuth(req).userId,
     query,
   );
   if (query.format === "csv") {
-    return sendCsv(res, "trial-balance", financial.trialBalanceCsv(report));
+    return sendCsv(
+      res,
+      "trial-balance",
+      financialReportService.trialBalanceCsv(report),
+    );
   }
   res.json(report);
 };
 
 export const profitAndLoss = async (req: Request, res: Response) => {
   const query = periodReportQuerySchema.parse(req.query);
-  const report = await financial.profitAndLoss(
+  const report = await financialReportService.profitAndLoss(
     getBranchContext(req),
     getAuth(req).userId,
     query,
   );
   if (query.format === "csv") {
-    return sendCsv(res, "profit-and-loss", financial.profitAndLossCsv(report));
+    return sendCsv(
+      res,
+      "profit-and-loss",
+      financialReportService.profitAndLossCsv(report),
+    );
   }
   res.json(report);
 };
 
 export const balanceSheet = async (req: Request, res: Response) => {
   const query = balanceSheetQuerySchema.parse(req.query);
-  const report = await financial.balanceSheet(
+  const report = await financialReportService.balanceSheet(
     getBranchContext(req),
     getAuth(req).userId,
     query,
   );
   if (query.format === "csv") {
-    return sendCsv(res, "balance-sheet", financial.balanceSheetCsv(report));
+    return sendCsv(
+      res,
+      "balance-sheet",
+      financialReportService.balanceSheetCsv(report),
+    );
   }
   res.json(report);
 };
@@ -64,37 +78,63 @@ export const balanceSheet = async (req: Request, res: Response) => {
 export const dayBook = async (req: Request, res: Response) => {
   const query = dayBookQuerySchema.parse(req.query);
   const csv = query.format === "csv";
-  const report = await activity.dayBook(
+  const report = await activityReportService.dayBook(
     getBranchContext(req),
     getAuth(req).userId,
-    csv ? { ...query, page: 1, limit: activity.DAY_BOOK_EXPORT_LIMIT } : query,
+    csv
+      ? {
+          ...query,
+          page: 1,
+          limit: activityReportService.DAY_BOOK_EXPORT_LIMIT,
+        }
+      : query,
   );
-  if (csv) return sendCsv(res, "day-book", activity.dayBookCsv(report));
+  if (csv)
+    return sendCsv(res, "day-book", activityReportService.dayBookCsv(report));
   res.json(report);
 };
 
 export const partyAgeing = async (req: Request, res: Response) => {
   const query = ageingQuerySchema.parse(req.query);
-  const report = await activity.partyAgeing(
+  const report = await activityReportService.partyAgeing(
     getBranchContext(req),
     getAuth(req).userId,
     query,
   );
   if (query.format === "csv") {
-    return sendCsv(res, "party-ageing", activity.partyAgeingCsv(report));
+    return sendCsv(
+      res,
+      "party-ageing",
+      activityReportService.partyAgeingCsv(report),
+    );
   }
   res.json(report);
 };
 
 export const vatReport = async (req: Request, res: Response) => {
   const query = periodReportQuerySchema.parse(req.query);
-  const report = await activity.vatReport(
+  const report = await activityReportService.vatReport(
     getBranchContext(req),
     getAuth(req).userId,
     query,
   );
   if (query.format === "csv") {
-    return sendCsv(res, "vat-report", activity.vatReportCsv(report));
+    return sendCsv(
+      res,
+      "vat-report",
+      activityReportService.vatReportCsv(report),
+    );
   }
   res.json(report);
+};
+
+export const dashboard = async (req: Request, res: Response) => {
+  const query = dashboardQuerySchema.parse(req.query);
+  res.json(
+    await dashboardService.dashboard(
+      getBranchContext(req),
+      getAuth(req).userId,
+      query,
+    ),
+  );
 };

@@ -8,8 +8,6 @@ import { loadRoles } from "./permission.service.ts";
 
 const GLOBAL_SCOPE = { companyId: null, branchId: null };
 
-// The branch a request acts on: it must exist, be active, belong to an active company, and
-// the user needs a role in it or a global role. companyId always comes from the branch.
 export const resolveBranchContext = async (
   userId: string,
   branchId: string,
@@ -45,7 +43,6 @@ export const resolveBranchContext = async (
   };
 };
 
-// Branches for the branch switcher, each with the user's roles and permissions there.
 export const listAccessibleBranches = async (userId: string) => {
   const assignments = await UserBranchRoleModel.find({ userId, isActive: true })
     .select("branchId roleId")

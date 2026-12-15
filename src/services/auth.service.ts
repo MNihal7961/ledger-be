@@ -24,8 +24,7 @@ import { recordAuthEvent } from "./audit.service.ts";
 import { getRoleAssignments } from "./permission.service.ts";
 import { toPublicUser } from "./user.service.ts";
 
-// If two requests refresh with the same token at once (e.g. two tabs), the one that loses
-// the race within this window gets 409 instead of being treated as token reuse.
+// Two tabs refreshing at once: the loser gets 409 instead of a reuse revoke
 const CONCURRENT_REFRESH_GRACE_MS = 10_000;
 
 export type ClientInfo = { userAgent: string | null; ipAddress: string | null };
@@ -128,7 +127,6 @@ export const login = async (
   };
 };
 
-// Called when the presented token didn't match an active session: works out why.
 const rejectRefresh = async (
   sessionId: string,
   presentedHash: string,
@@ -157,8 +155,7 @@ const rejectRefresh = async (
     );
   }
 
-  // An older token of a live session was presented: it was copied before rotation, so the
-  // session is treated as compromised and revoked for every holder.
+  // An older token of a live session was copied, so revoke the session
   await RefreshSessionModel.updateOne(
     { _id: session._id, revokedAt: null },
     { $set: { revokedAt: now, revokedReason: "reuse_detected" } },
@@ -188,8 +185,7 @@ export const refresh = async (presentedToken: string | undefined) => {
   const nextToken = createRefreshToken(parsed.sessionId);
   const refreshTokenExpiresAt = refreshExpiry(now);
 
-  // Compare-and-swap: only a request holding the current token can rotate it, so two
-  // concurrent refreshes can never both succeed.
+  // Compare-and-swap so two concurrent refreshes can't both succeed
   const session = await RefreshSessionModel.findOneAndUpdate(
     {
       _id: parsed.sessionId,
@@ -300,7 +296,6 @@ export const changePassword = async (
   const passwordHash = await hashPassword(newPassword);
   const now = new Date();
 
-  // Password and session revocation commit together: no session survives a password change.
   await mongoose.connection.transaction(async (session) => {
     await UserModel.updateOne(
       { _id: user._id },
@@ -326,8 +321,6 @@ export const getCurrentUser = async (userId: string) => {
   return { user: toPublicUser(user), roles: await getRoleAssignments(userId) };
 };
 
-// Access tokens are tied to a session: a revoked/expired session or a deactivated user
-// invalidates the access token immediately instead of when it expires.
 export const validateAccessSession = async ({
   userId,
   sessionId,

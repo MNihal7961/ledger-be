@@ -91,8 +91,8 @@ export const createParty = async (
       companyId,
     });
     return toPartyView(party.toObject(), baseCurrency);
-  } catch (err) {
-    throw toConflict(err, {
+  } catch (error) {
+    throw toConflict(error, {
       code: {
         code: "PARTY_CODE_TAKEN",
         message: "Party code is already in use",

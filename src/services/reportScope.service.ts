@@ -52,10 +52,10 @@ export const resolveReportScope = async (
   return {
     kind,
     companyId,
-    branches: branches.map((b) => ({
-      id: b._id.toString(),
-      code: b.code,
-      name: b.name,
+    branches: branches.map((branch) => ({
+      id: branch._id.toString(),
+      code: branch.code,
+      name: branch.name,
     })),
     match: { companyId },
   };
@@ -74,14 +74,14 @@ export const loadAccounts = async (companyId: Types.ObjectId) => {
     .select("code name group systemKey")
     .lean();
   return new Map<string, AccountRef>(
-    accounts.map((a) => [
-      a._id.toString(),
+    accounts.map((account) => [
+      account._id.toString(),
       {
-        id: a._id.toString(),
-        code: a.code,
-        name: a.name,
-        group: a.group,
-        systemKey: a.systemKey ?? null,
+        id: account._id.toString(),
+        code: account.code,
+        name: account.name,
+        group: account.group,
+        systemKey: account.systemKey ?? null,
       },
     ]),
   );
@@ -118,9 +118,9 @@ export const addTo = (map: BranchAmounts, branchId: string, value: number) =>
 
 export const scopeInfo = (scope: ReportScope) => ({
   scope: scope.kind,
-  branches: scope.branches.map((b) => ({
-    id: b.id,
-    code: b.code,
-    name: b.name,
+  branches: scope.branches.map((branch) => ({
+    id: branch.id,
+    code: branch.code,
+    name: branch.name,
   })),
 });

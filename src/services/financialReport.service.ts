@@ -33,10 +33,10 @@ const byBranch = (
 ) =>
   scope.kind === "company"
     ? {
-        byBranch: scope.branches.map((b) => ({
-          branchId: b.id,
-          branchCode: b.code,
-          amount: format(amounts.get(b.id) ?? 0),
+        byBranch: scope.branches.map((branch) => ({
+          branchId: branch.id,
+          branchCode: branch.code,
+          amount: format(amounts.get(branch.id) ?? 0),
         })),
       }
     : {};
@@ -123,7 +123,7 @@ export const trialBalance = async (
       const account = accounts.get(accountId);
       return account ? [{ account, ...entry }] : [];
     })
-    .filter((r) => r.opening !== 0 || r.debit !== 0 || r.credit !== 0)
+    .filter((row) => row.opening !== 0 || row.debit !== 0 || row.credit !== 0)
     .sort((a, b) => a.account.code.localeCompare(b.account.code))
     .map(({ account, opening, debit, credit, closing }) => {
       const closingBalance = opening + debit - credit;
@@ -256,7 +256,7 @@ const buildSection = (
   let total = 0;
   const all = [
     ...rows
-      .filter((r) => r.total !== 0)
+      .filter((row) => row.total !== 0)
       .sort((a, b) => a.account.code.localeCompare(b.account.code)),
     ...extra,
   ];
@@ -377,18 +377,18 @@ export const profitAndLossCsv = (
   toCsv(
     ["Section", "Code", "Account", "Amount"],
     [
-      ...report.income.rows.map((r) => [
+      ...report.income.rows.map((row) => [
         "Income",
-        r.account?.code ?? "",
-        r.label,
-        r.amount,
+        row.account?.code ?? "",
+        row.label,
+        row.amount,
       ]),
       ["Income", "", "Total income", report.income.total],
-      ...report.expenses.rows.map((r) => [
+      ...report.expenses.rows.map((row) => [
         "Expenses",
-        r.account?.code ?? "",
-        r.label,
-        r.amount,
+        row.account?.code ?? "",
+        row.label,
+        row.amount,
       ]),
       ["Expenses", "", "Total expenses", report.expenses.total],
       [
@@ -478,7 +478,12 @@ export const balanceSheetCsv = (
       total: string;
     },
   ) => [
-    ...data.rows.map((r) => [name, r.account?.code ?? "", r.label, r.amount]),
+    ...data.rows.map((row) => [
+      name,
+      row.account?.code ?? "",
+      row.label,
+      row.amount,
+    ]),
     [name, "", `Total ${name.toLowerCase()}`, data.total],
   ];
   return toCsv(

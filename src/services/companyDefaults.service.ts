@@ -76,7 +76,6 @@ const DEFAULT_TAXES = [
   { code: "VAT0", name: "VAT 0%", rate: 0 },
 ];
 
-// Idempotent: creates whichever system accounts and default taxes the company is missing.
 export const ensureCompanyDefaults = async (
   companyId: Types.ObjectId,
   session?: ClientSession,

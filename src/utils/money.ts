@@ -1,5 +1,3 @@
-// Money is stored as integer minor units (fils/cents) so it is never added as a float.
-
 const AMOUNT_PATTERN = /^(\d{1,13})(?:\.(\d{1,2}))?$/;
 
 export const parseAmount = (value: string): number | null => {

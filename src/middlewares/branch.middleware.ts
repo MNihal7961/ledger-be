@@ -5,8 +5,6 @@ import { ApiError } from "../utils/ApiError.ts";
 import { getAuth } from "./auth.middleware.ts";
 import { BRANCH_HEADER, getActiveBranchId } from "./permission.middleware.ts";
 
-// For branch-wide data (vouchers, ledgers). Use after `authenticate`:
-// router.use(authenticate, requireBranchContext); then requirePermission per route.
 export const requireBranchContext = async (
   req: Request,
   _res: Response,

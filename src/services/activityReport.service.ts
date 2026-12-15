@@ -25,7 +25,9 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const systemAccount = (accounts: Map<string, AccountRef>, key: string) => {
-  const account = [...accounts.values()].find((a) => a.systemKey === key);
+  const account = [...accounts.values()].find(
+    (candidate) => candidate.systemKey === key,
+  );
   if (!account) {
     throw new ApiError(
       409,
@@ -41,9 +43,9 @@ const namedParties = async (ids: Types.ObjectId[]) => {
     .select("code name")
     .lean();
   return new Map(
-    parties.map((p) => [
-      p._id.toString(),
-      { id: p._id.toString(), code: p.code, name: p.name },
+    parties.map((party) => [
+      party._id.toString(),
+      { id: party._id.toString(), code: party.code, name: party.name },
     ]),
   );
 };
@@ -138,11 +140,13 @@ export const dayBook = async (
   const vouchers = paged?.vouchers ?? [];
   const accounts = await loadAccounts(scope.companyId);
   const parties = await namedParties(
-    vouchers.flatMap((v) =>
-      v.rows.flatMap((r) => (r.partyId ? [r.partyId] : [])),
+    vouchers.flatMap((voucher) =>
+      voucher.rows.flatMap((row) => (row.partyId ? [row.partyId] : [])),
     ),
   );
-  const branchById = new Map(scope.branches.map((b) => [b.id, b]));
+  const branchById = new Map(
+    scope.branches.map((branch) => [branch.id, branch]),
+  );
   const ref = (id: Types.ObjectId | null) =>
     id ? (parties.get(id.toString()) ?? null) : null;
 
@@ -153,29 +157,31 @@ export const dayBook = async (
     report: "day-book",
     ...scopeInfo(scope),
     period: { from: formatDateOnly(from), to: formatDateOnly(query.to) },
-    vouchers: vouchers.map((v) => {
+    vouchers: vouchers.map((voucher) => {
       const account = (id: Types.ObjectId) => {
-        const a = accounts.get(id.toString());
-        return a ? { id: a.id, code: a.code, name: a.name } : null;
+        const found = accounts.get(id.toString());
+        return found
+          ? { id: found.id, code: found.code, name: found.name }
+          : null;
       };
-      const branch = branchById.get(v.branchId.toString());
+      const branch = branchById.get(voucher.branchId.toString());
       return {
-        voucherId: v._id.voucherId.toString(),
-        isReversal: v._id.isReversal,
-        date: formatDateOnly(v.date),
-        number: v.number,
-        type: v.type,
-        typeName: VOUCHER_TYPES[v.type],
+        voucherId: voucher._id.voucherId.toString(),
+        isReversal: voucher._id.isReversal,
+        date: formatDateOnly(voucher.date),
+        number: voucher.number,
+        type: voucher.type,
+        typeName: VOUCHER_TYPES[voucher.type],
         branch: branch ? { id: branch.id, code: branch.code } : null,
-        party: ref(v.rows.find((r) => r.partyId)?.partyId ?? null),
-        narration: v.narration,
-        debit: formatAmount(v.debit),
-        credit: formatAmount(v.credit),
-        rows: v.rows.map((r) => ({
-          account: account(r.accountId),
-          party: ref(r.partyId),
-          debit: formatAmount(r.debit),
-          credit: formatAmount(r.credit),
+        party: ref(voucher.rows.find((row) => row.partyId)?.partyId ?? null),
+        narration: voucher.narration,
+        debit: formatAmount(voucher.debit),
+        credit: formatAmount(voucher.credit),
+        rows: voucher.rows.map((row) => ({
+          account: account(row.accountId),
+          party: ref(row.partyId),
+          debit: formatAmount(row.debit),
+          credit: formatAmount(row.credit),
         })),
       };
     }),
@@ -185,13 +191,15 @@ export const dayBook = async (
       balanced: debit === credit,
       ...(scope.kind === "company"
         ? {
-            byBranch: scope.branches.map((b) => {
-              const t = totalsByBranch.find((x) => x._id.toString() === b.id);
+            byBranch: scope.branches.map((branch) => {
+              const branchTotals = totalsByBranch.find(
+                (total) => total._id.toString() === branch.id,
+              );
               return {
-                branchId: b.id,
-                branchCode: b.code,
-                debit: formatAmount(t?.debit ?? 0),
-                credit: formatAmount(t?.credit ?? 0),
+                branchId: branch.id,
+                branchCode: branch.code,
+                debit: formatAmount(branchTotals?.debit ?? 0),
+                credit: formatAmount(branchTotals?.credit ?? 0),
               };
             }),
           }
@@ -217,19 +225,19 @@ export const dayBookCsv = (report: Awaited<ReturnType<typeof dayBook>>) =>
       "Narration",
     ],
     [
-      ...report.vouchers.flatMap((v) =>
-        v.rows.map((r) => [
-          v.date,
-          v.number,
-          v.type,
-          v.branch?.code ?? "",
-          v.isReversal ? "yes" : "",
-          r.account?.code ?? "",
-          r.account?.name ?? "",
-          r.party ? `${r.party.code} ${r.party.name}` : "",
-          r.debit,
-          r.credit,
-          v.narration,
+      ...report.vouchers.flatMap((voucher) =>
+        voucher.rows.map((row) => [
+          voucher.date,
+          voucher.number,
+          voucher.type,
+          voucher.branch?.code ?? "",
+          voucher.isReversal ? "yes" : "",
+          row.account?.code ?? "",
+          row.account?.name ?? "",
+          row.party ? `${row.party.code} ${row.party.name}` : "",
+          row.debit,
+          row.credit,
+          voucher.narration,
         ]),
       ),
       [
@@ -324,7 +332,7 @@ export const partyAgeing = async (
   }
 
   const parties = await namedParties(
-    [...perParty.values()].map((p) => p.partyId),
+    [...perParty.values()].map((party) => party.partyId),
   );
   const totals = { buckets: [0, 0, 0, 0], unapplied: 0, balance: 0 };
 
@@ -340,7 +348,7 @@ export const partyAgeing = async (
       const balance = buckets.reduce((a, b) => a + b, 0) - state.unapplied;
       return { state, buckets, balance };
     })
-    .filter((r) => r.balance !== 0 || r.state.unapplied !== 0)
+    .filter((row) => row.balance !== 0 || row.state.unapplied !== 0)
     .map(({ state, buckets, balance }) => {
       buckets.forEach((value, i) => (totals.buckets[i]! += value));
       totals.unapplied += state.unapplied;
@@ -384,22 +392,22 @@ export const partyAgeingCsv = (
     [
       "Code",
       "Party",
-      ...BUCKETS.map((b) => `${b} days`),
+      ...BUCKETS.map((bucket) => `${bucket} days`),
       "Unapplied",
       "Balance",
     ],
     [
-      ...report.parties.map((r) => [
-        r.party.code,
-        r.party.name,
-        ...BUCKETS.map((b) => r.buckets[b]),
-        r.unapplied,
-        r.balance,
+      ...report.parties.map((row) => [
+        row.party.code,
+        row.party.name,
+        ...BUCKETS.map((bucket) => row.buckets[bucket]),
+        row.unapplied,
+        row.balance,
       ]),
       [
         "",
         "Total",
-        ...BUCKETS.map((b) => report.totals.buckets[b]),
+        ...BUCKETS.map((bucket) => report.totals.buckets[bucket]),
         report.totals.unapplied,
         report.totals.balance,
       ],
@@ -480,11 +488,11 @@ export const vatReport = async (
     (a, b) => b.rate - a.rate || a.taxCode.localeCompare(b.taxCode),
   );
   const fromVouchers = rateRows.reduce(
-    (t, r) => ({
-      salesNet: t.salesNet + r.salesNet,
-      outputVat: t.outputVat + r.outputVat,
-      purchasesNet: t.purchasesNet + r.purchasesNet,
-      inputVat: t.inputVat + r.inputVat,
+    (sum, row) => ({
+      salesNet: sum.salesNet + row.salesNet,
+      outputVat: sum.outputVat + row.outputVat,
+      purchasesNet: sum.purchasesNet + row.purchasesNet,
+      inputVat: sum.inputVat + row.inputVat,
     }),
     { salesNet: 0, outputVat: 0, purchasesNet: 0, inputVat: 0 },
   );
@@ -512,7 +520,10 @@ export const vatReport = async (
     },
   ]);
   const movement = (id: string) =>
-    ledger.find((l) => l._id.toString() === id) ?? { debit: 0, credit: 0 };
+    ledger.find((entry) => entry._id.toString() === id) ?? {
+      debit: 0,
+      credit: 0,
+    };
   const outputVat = movement(output.id).credit - movement(output.id).debit;
   const inputVat = movement(input.id).debit - movement(input.id).credit;
 
@@ -520,13 +531,16 @@ export const vatReport = async (
     report: "vat",
     ...scopeInfo(scope),
     period: { from: formatDateOnly(from), to: formatDateOnly(query.to) },
-    byRate: rateRows.map((r) => ({
-      taxCode: r.taxCode,
-      rate: r.rate,
-      sales: { net: formatAmount(r.salesNet), vat: formatAmount(r.outputVat) },
+    byRate: rateRows.map((row) => ({
+      taxCode: row.taxCode,
+      rate: row.rate,
+      sales: {
+        net: formatAmount(row.salesNet),
+        vat: formatAmount(row.outputVat),
+      },
       purchases: {
-        net: formatAmount(r.purchasesNet),
-        vat: formatAmount(r.inputVat),
+        net: formatAmount(row.purchasesNet),
+        vat: formatAmount(row.inputVat),
       },
     })),
     totals: {
@@ -559,13 +573,13 @@ export const vatReportCsv = (report: Awaited<ReturnType<typeof vatReport>>) =>
       "Input VAT",
     ],
     [
-      ...report.byRate.map((r) => [
-        r.taxCode,
-        r.rate,
-        r.sales.net,
-        r.sales.vat,
-        r.purchases.net,
-        r.purchases.vat,
+      ...report.byRate.map((row) => [
+        row.taxCode,
+        row.rate,
+        row.sales.net,
+        row.sales.vat,
+        row.purchases.net,
+        row.purchases.vat,
       ]),
       [
         "Total",

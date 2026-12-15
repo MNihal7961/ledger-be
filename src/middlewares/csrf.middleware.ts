@@ -10,9 +10,7 @@ const isSameOrigin = (origin: string, host: string | undefined) => {
   }
 };
 
-// For endpoints authenticated by the refresh cookie. Browsers send Origin on every
-// cross-origin POST, so a request from a site outside CORS_ORIGINS is rejected even though
-// the browser attached the cookie. Requests without Origin come from non-browser clients.
+// Browsers send Origin on cross-origin POSTs; without it the caller isn't a browser
 export const csrfProtection = (
   req: Request,
   _res: Response,

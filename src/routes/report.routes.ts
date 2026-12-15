@@ -12,6 +12,7 @@ router.use(
   requirePermission("report.view"),
 );
 
+router.get("/dashboard", reportController.dashboard);
 router.get("/trial-balance", reportController.trialBalance);
 router.get("/profit-and-loss", reportController.profitAndLoss);
 router.get("/balance-sheet", reportController.balanceSheet);

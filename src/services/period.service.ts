@@ -56,8 +56,7 @@ export const createFinancialYear = async (
   try {
     let yearId: Types.ObjectId | undefined;
     await mongoose.connection.transaction(async (session) => {
-      // Writing the company row makes concurrent creates for the same company conflict
-      // (one retries), so two overlapping years can't both pass the check below.
+      // Touching the company row makes concurrent creates conflict and retry
       await CompanyModel.updateOne(
         { _id: companyId },
         { $currentDate: { updatedAt: true } },
@@ -86,8 +85,8 @@ export const createFinancialYear = async (
       yearId = year?._id;
     });
     return getFinancialYear(companyId, String(yearId));
-  } catch (err) {
-    throw toConflict(err, {
+  } catch (error) {
+    throw toConflict(error, {
       code: {
         code: "FINANCIAL_YEAR_CODE_TAKEN",
         message: "Financial year code is already in use",
@@ -96,8 +95,6 @@ export const createFinancialYear = async (
   }
 };
 
-// Dates can't change: voucher numbers and reports depend on them. Closing a year blocks
-// posting in it; reopening is allowed.
 export const updateFinancialYear = async (
   companyId: string,
   yearId: string,
@@ -138,7 +135,7 @@ const findPeriodProblem = async (
   date: Date,
   session?: ClientSession,
 ) => {
-  // Sequential: operations sharing a transaction's session must not run in parallel.
+  // Sequential: a transaction's session can't run operations in parallel
   const company = await CompanyModel.findById(companyId)
     .select("lockDate")
     .session(session ?? null)
@@ -172,7 +169,6 @@ const findPeriodProblem = async (
   return { problem, year };
 };
 
-// For the voucher form: can a voucher dated `date` be posted or edited?
 export const checkDate = async (companyId: string, date: Date) => {
   const { problem, year } = await findPeriodProblem(companyId, date);
   return {
@@ -184,8 +180,6 @@ export const checkDate = async (companyId: string, date: Date) => {
   };
 };
 
-// Call before posting, editing or cancelling a voucher (inside its transaction).
-// Returns the financial year the date belongs to, for numbering.
 export const assertDateOpen = async (
   companyId: string,
   date: Date,
@@ -202,8 +196,6 @@ export const assertDateOpen = async (
   return { id: year._id, code: year.code };
 };
 
-// The financial year a date belongs to, ignoring the lock date and closed years
-// (used to preview voucher numbers).
 export const findFinancialYearForDate = async (
   companyId: string,
   date: Date,

@@ -52,9 +52,9 @@ const companyNotFound = () =>
 const branchNotFound = () =>
   new ApiError(404, "BRANCH_NOT_FOUND", "Branch not found");
 
-const companyConflict = (err: unknown) => {
-  const fields = duplicateKeyFields(err);
-  if (!fields) return err;
+const companyConflict = (error: unknown) => {
+  const fields = duplicateKeyFields(error);
+  if (!fields) return error;
   return fields.includes("code")
     ? new ApiError(
         409,
@@ -74,9 +74,9 @@ const companyConflict = (err: unknown) => {
       );
 };
 
-const branchConflict = (err: unknown) => {
-  const fields = duplicateKeyFields(err);
-  if (!fields) return err;
+const branchConflict = (error: unknown) => {
+  const fields = duplicateKeyFields(error);
+  if (!fields) return error;
   return fields.includes("code")
     ? new ApiError(
         409,
@@ -108,7 +108,6 @@ export const getCompany = async (companyId: string) => {
   return toCompanyView(company);
 };
 
-// The company and its system accounts and default taxes are created together.
 export const createCompany = async (input: CreateCompanyInput) => {
   try {
     let companyId: Types.ObjectId | undefined;
@@ -119,8 +118,8 @@ export const createCompany = async (input: CreateCompanyInput) => {
       companyId = company._id;
     });
     return getCompany(String(companyId));
-  } catch (err) {
-    throw companyConflict(err);
+  } catch (error) {
+    throw companyConflict(error);
   }
 };
 
@@ -138,8 +137,8 @@ export const updateCompany = async (
       .lean();
     if (!company) throw companyNotFound();
     return toCompanyView(company);
-  } catch (err) {
-    throw companyConflict(err);
+  } catch (error) {
+    throw companyConflict(error);
   }
 };
 
@@ -160,8 +159,8 @@ export const createBranch = async (
   try {
     const branch = await BranchModel.create({ ...input, companyId });
     return toBranchView(branch.toObject());
-  } catch (err) {
-    throw branchConflict(err);
+  } catch (error) {
+    throw branchConflict(error);
   }
 };
 
@@ -187,7 +186,7 @@ export const updateBranch = async (
       .lean();
     if (!branch) throw branchNotFound();
     return toBranchView(branch);
-  } catch (err) {
-    throw branchConflict(err);
+  } catch (error) {
+    throw branchConflict(error);
   }
 };

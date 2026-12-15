@@ -18,7 +18,6 @@ const numberOrString = z.union([z.number(), z.string().trim()], {
   error: "Must be a number",
 });
 
-// "1234.5", "1234.50" or 1234.5 → 123450 (minor units). Up to 2 decimals, not negative.
 export const amountSchema = numberOrString.transform((value, ctx) => {
   const minor = parseAmount(String(value));
   if (minor === null) {
@@ -72,7 +71,6 @@ export const dateOnlySchema = z
     return date;
   });
 
-// Up to 3 decimals, more than 0.
 export const quantitySchema = numberOrString.transform((value, ctx) => {
   const text = String(value);
   if (!/^\d{1,9}(\.\d{1,3})?$/.test(text) || Number(text) <= 0) {
@@ -103,7 +101,6 @@ export const rateSchema = numberOrString.transform((value, ctx) => {
   return micros;
 });
 
-// Like amountSchema but may be negative, e.g. "-0.05" → -5.
 export const signedAmountSchema = numberOrString.transform((value, ctx) => {
   const text = String(value);
   const negative = text.startsWith("-");

@@ -6,7 +6,6 @@ import { getAuth } from "./auth.middleware.ts";
 
 export const BRANCH_HEADER = "X-Branch-Id";
 
-// The branch the request acts on. Without it only the user's global roles apply.
 export const getActiveBranchId = (req: Request): string | undefined => {
   const value = req.get(BRANCH_HEADER)?.trim();
   if (!value) return undefined;
@@ -25,9 +24,6 @@ export const getActiveBranchId = (req: Request): string | undefined => {
 
 type PermissionScope = "branch" | "global";
 
-// Use after `authenticate`: router.post('/vouchers', authenticate, requirePermission('voucher.create'), ...)
-// scope 'global' ignores X-Branch-Id, for company-wide data such as roles and permissions.
-// An array means any one of the permissions is enough.
 export const requirePermission =
   (
     permission: PermissionKey | PermissionKey[],
