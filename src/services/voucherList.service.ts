@@ -1,4 +1,4 @@
-import type { SortOrder, Types } from "mongoose";
+import { type SortOrder, Types } from "mongoose";
 import { VOUCHER_TYPES } from "../config/voucherTypes.ts";
 import { PartyModel } from "../models/party.model.ts";
 import { UserModel } from "../models/user.model.ts";
@@ -29,11 +29,12 @@ const SORT_FIELD = {
 } as const;
 
 const LIST_FIELDS =
-  "number type status date partyId reference narration totals settledAmount createdBy createdAt version";
+  "number type status date partyId reference narration totals currency baseTotals settledAmount createdBy updatedBy createdAt version";
 
 export const listVouchers = async (
   ctx: BranchContext,
   query: ListVouchersQuery,
+  userId: string,
 ) => {
   const filter: Record<string, unknown> = { branchId: ctx.branchId };
 
@@ -52,6 +53,11 @@ export const listVouchers = async (
       ...(query.amountMin !== undefined ? { $gte: query.amountMin } : {}),
       ...(query.amountMax !== undefined ? { $lte: query.amountMax } : {}),
     };
+  }
+  if (query.awaitingApproval) {
+    const me = new Types.ObjectId(userId);
+    filter.status = "draft";
+    filter.$and = [{ createdBy: { $ne: me } }, { updatedBy: { $ne: me } }];
   }
   if (query.paymentStatus) {
     const types = query.type
@@ -135,6 +141,10 @@ export const listVouchers = async (
         reference: voucher.reference,
         narration: voucher.narration,
         total: formatAmount(voucher.totals.total),
+        currency: voucher.currency ?? null,
+        baseTotal: formatAmount(
+          voucher.baseTotals?.total ?? voucher.totals.total,
+        ),
         paymentStatus,
         outstanding: paymentStatus
           ? formatAmount(voucher.totals.total - (voucher.settledAmount ?? 0))

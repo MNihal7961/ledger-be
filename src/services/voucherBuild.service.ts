@@ -8,13 +8,14 @@ import {
   AccountModel,
   type SystemAccountKey,
 } from "../models/account.model.ts";
+import { CompanyModel } from "../models/company.model.ts";
 import { ItemModel } from "../models/item.model.ts";
 import { PartyModel } from "../models/party.model.ts";
 import { TaxModel } from "../models/tax.model.ts";
 import { VoucherModel } from "../models/voucher.model.ts";
 import type { BranchContext } from "../types/express.d.ts";
 import { ApiError } from "../utils/ApiError.ts";
-import { formatAmount } from "../utils/money.ts";
+import { formatAmount, fromBase, RATE_SCALE, toBase } from "../utils/money.ts";
 import type {
   ItemVoucherInput,
   JournalVoucherInput,
@@ -32,6 +33,7 @@ import {
   sumLines,
   type Totals,
 } from "./posting.service.ts";
+import { ensureSystemAccount } from "./companyDefaults.service.ts";
 
 export type FieldErrors = Record<string, string>;
 
@@ -46,6 +48,8 @@ export type LineDoc = LineAmounts & {
   taxId: Types.ObjectId;
   taxCode: string;
   taxRate: number;
+  baseNet: number;
+  baseVat: number;
 };
 
 export type EntryDoc = {
@@ -60,12 +64,14 @@ export type AllocationDoc = {
   invoiceId: Types.ObjectId;
   invoiceNumber: string;
   amount: number;
+  exchangeRate: number;
 };
 
 export type PartyRef = {
   id: Types.ObjectId;
   name: string;
   creditLimit: number | null;
+  currency: string | null;
 };
 
 export type BuiltVoucher = {
@@ -80,6 +86,11 @@ export type BuiltVoucher = {
   entries: EntryDoc[];
   allocations: AllocationDoc[];
   totals: Totals;
+  currency: string;
+  baseCurrency: string;
+  exchangeRate: number;
+  baseTotals: Totals;
+  exchangeDifference: number;
   rows: PostingRow[];
 };
 
@@ -94,6 +105,7 @@ export type StoredVoucher = {
   entries: (Omit<EntryDoc, "partyId"> & { partyId?: Types.ObjectId | null })[];
   allocations?: AllocationDoc[];
   totals: Totals;
+  exchangeRate?: number;
 };
 
 export const INVOICE_FOR = { RV: "SI", PV: "PI" } as const;
@@ -133,7 +145,7 @@ const loadParty = async (
   errors: FieldErrors,
 ): Promise<PartyRef | null> => {
   const party = await PartyModel.findOne({ _id: partyId, companyId })
-    .select("type name isActive creditLimit")
+    .select("type name isActive creditLimit currency")
     .lean();
   const expected = PARTY_TYPE_FOR[type];
   if (!party) errors.partyId = "Party not found";
@@ -144,18 +156,81 @@ const loadParty = async (
       id: party._id,
       name: party.name,
       creditLimit: party.creditLimit ?? null,
+      currency: party.currency ?? null,
     };
   }
   return null;
 };
 
+type Money = {
+  currency: string;
+  baseCurrency: string;
+  exchangeRate: number;
+  foreign: boolean;
+};
+
+const resolveCurrency = (
+  party: PartyRef | null,
+  baseCurrency: string,
+  exchangeRate: number | undefined,
+  errors: FieldErrors,
+): Money => {
+  const currency = party?.currency ?? baseCurrency;
+  if (currency === baseCurrency) {
+    if (exchangeRate !== undefined && exchangeRate !== RATE_SCALE) {
+      errors.exchangeRate = `This party uses ${baseCurrency}; leave the exchange rate empty`;
+    }
+    return {
+      currency,
+      baseCurrency,
+      exchangeRate: RATE_SCALE,
+      foreign: false,
+    };
+  }
+  if (exchangeRate === undefined && party) {
+    errors.exchangeRate = `Enter how many ${baseCurrency} equal 1 ${currency}`;
+  }
+  return {
+    currency,
+    baseCurrency,
+    exchangeRate: exchangeRate ?? RATE_SCALE,
+    foreign: true,
+  };
+};
+
+const foreignSide = (
+  rows: PostingRow[],
+  partyId: Types.ObjectId,
+  money: Money,
+  amount: number,
+) => {
+  if (!money.foreign) return rows;
+  return rows.map((row) =>
+    row.partyId && key(row.partyId) === key(partyId)
+      ? {
+          ...row,
+          currency: money.currency,
+          foreignDebit: row.debit > 0 ? amount : 0,
+          foreignCredit: row.credit > 0 ? amount : 0,
+        }
+      : row,
+  );
+};
+
 const buildItemVoucher = async (
   ctx: BranchContext,
   input: ItemVoucherInput,
+  baseCurrency: string,
 ): Promise<BuiltVoucher> => {
   const { companyId } = ctx;
   const errors: FieldErrors = {};
   const party = await loadParty(companyId, input.partyId, input.type, errors);
+  const money = resolveCurrency(
+    party,
+    baseCurrency,
+    input.exchangeRate,
+    errors,
+  );
 
   const items = await ItemModel.find({
     _id: { $in: input.lines.map((line) => line.itemId) },
@@ -188,7 +263,13 @@ const buildItemVoucher = async (
       errors[`lines.${i}.taxId`] = tax ? "Tax is inactive" : "Tax not found";
       return;
     }
-    const rate = line.rate ?? item.price;
+    const rate = line.rate ?? fromBase(item.price, money.exchangeRate);
+    const amounts = calculateLine({
+      qty: line.qty,
+      rate,
+      discountPercent: line.discountPercent,
+      taxRate: tax.rate,
+    });
     lines.push({
       itemId: item._id,
       itemCode: item.code,
@@ -200,12 +281,9 @@ const buildItemVoucher = async (
       taxId: tax._id,
       taxCode: tax.code,
       taxRate: tax.rate,
-      ...calculateLine({
-        qty: line.qty,
-        rate,
-        discountPercent: line.discountPercent,
-        taxRate: tax.rate,
-      }),
+      ...amounts,
+      baseNet: toBase(amounts.net, money.exchangeRate),
+      baseVat: toBase(amounts.vat, money.exchangeRate),
     });
   });
   throwIfAny(errors);
@@ -216,12 +294,30 @@ const buildItemVoucher = async (
     throw invalid({ lines: "The voucher total must be more than 0" });
   }
 
+  const baseNet = lines.reduce((sum, line) => sum + line.baseNet, 0);
+  const baseVat = lines.reduce((sum, line) => sum + line.baseVat, 0);
+  const baseTotal = toBase(totals.total, money.exchangeRate);
+  const baseDiscount = toBase(totals.discount, money.exchangeRate);
+  const baseTotals: Totals = {
+    amount: baseNet + baseDiscount,
+    discount: baseDiscount,
+    net: baseNet,
+    vat: baseVat,
+    roundOff: baseTotal - baseNet - baseVat,
+    total: baseTotal,
+  };
+
   const accounts = await loadSystemAccounts(
     companyId,
     ITEM_SYSTEM_ACCOUNTS(input.type),
   );
   const { rows } = balancedRows(
-    itemVoucherRows(input.type, totals, party.id, accounts),
+    foreignSide(
+      itemVoucherRows(input.type, baseTotals, party.id, accounts),
+      party.id,
+      money,
+      totals.total,
+    ),
   );
   return {
     type: input.type,
@@ -235,6 +331,11 @@ const buildItemVoucher = async (
     entries: [],
     allocations: [],
     totals,
+    currency: money.currency,
+    baseCurrency,
+    exchangeRate: money.exchangeRate,
+    baseTotals,
+    exchangeDifference: 0,
     rows,
   };
 };
@@ -252,7 +353,7 @@ const buildAllocations = async (
     branchId: ctx.branchId,
     type: invoiceType,
   })
-    .select("number status partyId")
+    .select("number status partyId exchangeRate")
     .lean();
   const invoiceById = new Map(invoices.map((inv) => [key(inv._id), inv]));
 
@@ -271,6 +372,7 @@ const buildAllocations = async (
         invoiceId: invoice._id,
         invoiceNumber: invoice.number,
         amount: allocation.amount,
+        exchangeRate: invoice.exchangeRate ?? RATE_SCALE,
       });
     }
   });
@@ -285,10 +387,17 @@ const buildAllocations = async (
 const buildPaymentVoucher = async (
   ctx: BranchContext,
   input: PaymentVoucherInput,
+  baseCurrency: string,
 ): Promise<BuiltVoucher> => {
   const { companyId } = ctx;
   const errors: FieldErrors = {};
   const party = await loadParty(companyId, input.partyId, input.type, errors);
+  const money = resolveCurrency(
+    party,
+    baseCurrency,
+    input.exchangeRate,
+    errors,
+  );
   const cashBank = await AccountModel.findOne({
     _id: input.cashBankAccountId,
     companyId,
@@ -311,17 +420,45 @@ const buildPaymentVoucher = async (
 
   const partyKey: SystemAccountKey =
     input.type === "RV" ? "CUSTOMERS" : "SUPPLIERS";
-  const accounts = await loadSystemAccounts(companyId, [partyKey]);
+  const amount = input.amount;
+  const cashBase = toBase(amount, money.exchangeRate);
+  const allocated = allocations.reduce((sum, a) => sum + a.amount, 0);
+  const partyBase =
+    allocations.reduce((sum, a) => sum + toBase(a.amount, a.exchangeRate), 0) +
+    toBase(amount - allocated, money.exchangeRate);
+  const exchangeDifference =
+    input.type === "RV" ? cashBase - partyBase : partyBase - cashBase;
+
+  const accounts = await loadSystemAccounts(companyId, [
+    partyKey,
+    "EXCHANGE_DIFFERENCE",
+  ]);
+  if (exchangeDifference !== 0 && !accounts.has("EXCHANGE_DIFFERENCE")) {
+    const id = await ensureSystemAccount(companyId, "EXCHANGE_DIFFERENCE");
+    if (id) accounts.set("EXCHANGE_DIFFERENCE", id);
+  }
   const { rows } = balancedRows(
-    paymentVoucherRows(
-      input.type,
-      input.amount,
-      cashBank._id,
+    foreignSide(
+      paymentVoucherRows(
+        input.type,
+        { cash: cashBase, party: partyBase },
+        cashBank._id,
+        party.id,
+        accounts,
+      ),
       party.id,
-      accounts,
+      money,
+      amount,
     ),
   );
-  const amount = input.amount;
+  const baseTotals: Totals = {
+    amount: cashBase,
+    discount: 0,
+    net: cashBase,
+    vat: 0,
+    roundOff: 0,
+    total: cashBase,
+  };
   return {
     type: input.type,
     date: input.date,
@@ -341,6 +478,11 @@ const buildPaymentVoucher = async (
       roundOff: 0,
       total: amount,
     },
+    currency: money.currency,
+    baseCurrency,
+    exchangeRate: money.exchangeRate,
+    baseTotals,
+    exchangeDifference,
     rows,
   };
 };
@@ -355,6 +497,7 @@ const CONTROL_PARTY_TYPE: Partial<
 const buildJournalVoucher = async (
   ctx: BranchContext,
   input: JournalVoucherInput,
+  baseCurrency: string,
 ): Promise<BuiltVoucher> => {
   const { companyId } = ctx;
   const errors: FieldErrors = {};
@@ -428,6 +571,14 @@ const buildJournalVoucher = async (
       credit,
     })),
   );
+  const totals: Totals = {
+    amount: debit,
+    discount: 0,
+    net: debit,
+    vat: 0,
+    roundOff: 0,
+    total: debit,
+  };
   return {
     type: "JV",
     date: input.date,
@@ -439,24 +590,28 @@ const buildJournalVoucher = async (
     lines: [],
     entries,
     allocations: [],
-    totals: {
-      amount: debit,
-      discount: 0,
-      net: debit,
-      vat: 0,
-      roundOff: 0,
-      total: debit,
-    },
+    totals,
+    currency: baseCurrency,
+    baseCurrency,
+    exchangeRate: RATE_SCALE,
+    baseTotals: totals,
+    exchangeDifference: 0,
     rows,
   };
 };
 
-export const buildVoucher = (ctx: BranchContext, input: VoucherInput) => {
-  if (input.type === "JV") return buildJournalVoucher(ctx, input);
-  if (input.type === "RV" || input.type === "PV") {
-    return buildPaymentVoucher(ctx, input);
+export const buildVoucher = async (ctx: BranchContext, input: VoucherInput) => {
+  const company = await CompanyModel.findById(ctx.companyId)
+    .select("baseCurrency")
+    .lean();
+  const baseCurrency = company?.baseCurrency ?? "AED";
+  if (input.type === "JV") {
+    return buildJournalVoucher(ctx, input, baseCurrency);
   }
-  return buildItemVoucher(ctx, input);
+  if (input.type === "RV" || input.type === "PV") {
+    return buildPaymentVoucher(ctx, input, baseCurrency);
+  }
+  return buildItemVoucher(ctx, input, baseCurrency);
 };
 
 export const storedToInput = (
@@ -489,6 +644,9 @@ export const storedToInput = (
       partyId: String(voucher.partyId),
       cashBankAccountId: String(voucher.cashBankAccountId),
       amount: voucher.totals.total,
+      ...(voucher.exchangeRate === undefined
+        ? {}
+        : { exchangeRate: voucher.exchangeRate }),
       allocations:
         overrides.keepAllocations === false
           ? []
@@ -503,6 +661,9 @@ export const storedToInput = (
     type: voucher.type as ItemVoucherType,
     partyId: String(voucher.partyId),
     roundOff: voucher.totals.roundOff,
+    ...(voucher.exchangeRate === undefined
+      ? {}
+      : { exchangeRate: voucher.exchangeRate }),
     lines: voucher.lines.map((line) => ({
       itemId: line.itemId.toString(),
       description: line.description,
@@ -524,4 +685,8 @@ export const voucherFields = (built: BuiltVoucher) => ({
   entries: built.entries,
   allocations: built.allocations,
   totals: built.totals,
+  currency: built.currency,
+  exchangeRate: built.exchangeRate,
+  baseTotals: built.baseTotals,
+  exchangeDifference: built.exchangeDifference,
 });
