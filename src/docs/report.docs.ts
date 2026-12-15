@@ -16,7 +16,12 @@ const query = (
 });
 
 const common: OpenAPIV3.ParameterObject[] = [
-  { name: "X-Branch-Id", in: "header", required: true, schema: { type: "string" } },
+  {
+    name: "X-Branch-Id",
+    in: "header",
+    required: true,
+    schema: { type: "string" },
+  },
   query(
     "scope",
     { type: "string", enum: ["branch", "company"], default: "branch" },
@@ -69,7 +74,10 @@ export const reportPaths: OpenAPIV3.PathsObject = {
       security,
       parameters: [
         ...common,
-        date("from", "Start of the movement columns. Default: from the first entry (opening 0)."),
+        date(
+          "from",
+          "Start of the movement columns. Default: from the first entry (opening 0).",
+        ),
         date("to", "Default today"),
       ],
       responses: {
@@ -80,7 +88,12 @@ export const reportPaths: OpenAPIV3.PathsObject = {
           period: { from: null, to: "2026-12-15" },
           rows: [
             {
-              account: { id: "…", code: "1100", name: "Customers", group: "asset" },
+              account: {
+                id: "…",
+                code: "1100",
+                name: "Customers",
+                group: "asset",
+              },
               opening: { amount: "0.00", side: null },
               debit: amount("1566.83"),
               credit: amount("1000.00"),
@@ -154,17 +167,37 @@ export const reportPaths: OpenAPIV3.PathsObject = {
           asOf: "2026-12-15",
           assets: {
             rows: [
-              { account: { code: "1010", name: "Bank" }, label: "Bank", amount: "1000.00" },
-              { account: { code: "1100", name: "Customers" }, label: "Customers", amount: "566.83" },
+              {
+                account: { code: "1010", name: "Bank" },
+                label: "Bank",
+                amount: "1000.00",
+              },
+              {
+                account: { code: "1100", name: "Customers" },
+                label: "Customers",
+                amount: "566.83",
+              },
             ],
             total: "1566.83",
           },
           liabilities: {
-            rows: [{ account: { code: "2100", name: "VAT Output" }, label: "VAT Output", amount: "74.61" }],
+            rows: [
+              {
+                account: { code: "2100", name: "VAT Output" },
+                label: "VAT Output",
+                amount: "74.61",
+              },
+            ],
             total: "74.61",
           },
           equity: {
-            rows: [{ account: null, label: "Profit for the year (FY 2026)", amount: "1492.22" }],
+            rows: [
+              {
+                account: null,
+                label: "Profit for the year (FY 2026)",
+                amount: "1492.22",
+              },
+            ],
             total: "1492.22",
           },
           totals: {
@@ -189,9 +222,18 @@ export const reportPaths: OpenAPIV3.PathsObject = {
         ...common,
         date("from", "Default: same day as `to`"),
         date("to", "Default today"),
-        query("type", { type: "string", example: "SI,RV" }, "Voucher types, comma-separated"),
+        query(
+          "type",
+          { type: "string", example: "SI,RV" },
+          "Voucher types, comma-separated",
+        ),
         query("page", { type: "integer", minimum: 1, default: 1 }),
-        query("limit", { type: "integer", minimum: 1, maximum: 100, default: 20 }),
+        query("limit", {
+          type: "integer",
+          minimum: 1,
+          maximum: 100,
+          default: 20,
+        }),
       ],
       responses: {
         200: ok({
@@ -211,8 +253,18 @@ export const reportPaths: OpenAPIV3.PathsObject = {
               debit: "1000.00",
               credit: "1000.00",
               rows: [
-                { account: { code: "1010", name: "Bank" }, party: null, debit: "1000.00", credit: "0.00" },
-                { account: { code: "1100", name: "Customers" }, party: { code: "C001" }, debit: "0.00", credit: "1000.00" },
+                {
+                  account: { code: "1010", name: "Bank" },
+                  party: null,
+                  debit: "1000.00",
+                  credit: "0.00",
+                },
+                {
+                  account: { code: "1100", name: "Customers" },
+                  party: { code: "C001" },
+                  debit: "0.00",
+                  credit: "1000.00",
+                },
               ],
             },
           ],
@@ -232,7 +284,11 @@ export const reportPaths: OpenAPIV3.PathsObject = {
       security,
       parameters: [
         ...common,
-        query("partyType", { type: "string", enum: ["customer", "supplier"], default: "customer" }),
+        query("partyType", {
+          type: "string",
+          enum: ["customer", "supplier"],
+          default: "customer",
+        }),
         date("asOf", "Default today"),
       ],
       responses: {
@@ -244,13 +300,23 @@ export const reportPaths: OpenAPIV3.PathsObject = {
           parties: [
             {
               party: { code: "C001", name: "Al Noor Trading" },
-              buckets: { "0-30": "566.83", "31-60": "0.00", "61-90": "0.00", "90+": "0.00" },
+              buckets: {
+                "0-30": "566.83",
+                "31-60": "0.00",
+                "61-90": "0.00",
+                "90+": "0.00",
+              },
               unapplied: "0.00",
               balance: "566.83",
             },
           ],
           totals: {
-            buckets: { "0-30": "566.83", "31-60": "0.00", "61-90": "0.00", "90+": "0.00" },
+            buckets: {
+              "0-30": "566.83",
+              "31-60": "0.00",
+              "61-90": "0.00",
+              "90+": "0.00",
+            },
             unapplied: "0.00",
             balance: "566.83",
           },
@@ -288,8 +354,18 @@ export const reportPaths: OpenAPIV3.PathsObject = {
               purchases: { net: "0.00", vat: "0.00" },
             },
           ],
-          totals: { salesNet: "1492.22", outputVat: "74.61", purchasesNet: "0.00", inputVat: "0.00" },
-          ledger: { outputVat: "74.61", inputVat: "0.00", netPayable: "74.61", result: "payable" },
+          totals: {
+            salesNet: "1492.22",
+            outputVat: "74.61",
+            purchasesNet: "0.00",
+            inputVat: "0.00",
+          },
+          ledger: {
+            outputVat: "74.61",
+            inputVat: "0.00",
+            netPayable: "74.61",
+            result: "payable",
+          },
           adjustments: { outputVat: "0.00", inputVat: "0.00" },
         }),
         ...errors,
